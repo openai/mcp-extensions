@@ -5,6 +5,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { appProtocol } from "./protocol.js";
+
 export const OPENAI_FILE_OPEN_METHOD = "openai/files/open";
 
 export const OpenAIFileOpenParamsSchema = z.strictObject({
@@ -18,18 +20,11 @@ export type OpenAIFiles = {
   open(path: string): Promise<EmptyResult>;
 };
 
-type OpenAIFileProtocol = {
-  request(
-    request: {
-      method: typeof OPENAI_FILE_OPEN_METHOD;
-      params: OpenAIFileOpenParams;
-    },
-    resultSchema: typeof EmptyResultSchema,
-  ): Promise<EmptyResult>;
-};
-
 export function createFiles(app: App): OpenAIFiles {
-  const protocol = app as unknown as OpenAIFileProtocol;
+  const protocol = appProtocol<{
+    method: typeof OPENAI_FILE_OPEN_METHOD;
+    params: OpenAIFileOpenParams;
+  }>(app);
   return {
     open: (path) =>
       protocol.request(

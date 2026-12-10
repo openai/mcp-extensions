@@ -45,18 +45,15 @@ export type OpenAIModelContext = {
 
 export function createModelContext(app: App): OpenAIModelContext {
   return {
-    getCurrent: () => {
-      const hostState = OpenAIModelContextHostStateSchema.safeParse(
+    getCurrent: () =>
+      OpenAIModelContextHostStateSchema.safeParse(
         app.getHostContext()?.[OPENAI_MODEL_CONTEXT_KEY],
-      );
-      return hostState.success ? hostState.data : undefined;
-    },
+      ).data,
     update: async (params, options) => {
       const result = await app.updateModelContext(params, options);
-      const metadata = OpenAIModelContextMetadataSchema.safeParse(result._meta);
-      return metadata.success
-        ? metadata.data[OPENAI_MODEL_CONTEXT_KEY]
-        : undefined;
+      return OpenAIModelContextMetadataSchema.safeParse(result._meta).data?.[
+        OPENAI_MODEL_CONTEXT_KEY
+      ];
     },
   };
 }

@@ -6,8 +6,10 @@ import { readLibraryCache, writeLibraryCache } from "./library-cache.js";
 import { App } from "@modelcontextprotocol/ext-apps";
 import { z } from "zod/v4";
 import {
+  OPENAI_OCCLUDING_RECTS_KEY,
   OpenAIExtensions,
   type OpenAIModelContextHostState,
+  type OpenAIOccludingRects,
   type OpenAIDeepLinkHostState,
 } from "@openai/mcp-extensions/app";
 import {
@@ -759,8 +761,48 @@ export function startApp() {
       renderer.clearSelection();
     }
   }
+  const toolbar = $("viewer-controls");
+  const stageElement = toolbar.parentElement!;
+  let occludingRects: OpenAIOccludingRects = [];
+  function positionToolbar() {
+    if (state.page !== "viewer") return;
+    if (!occludingRects.length) {
+      toolbar.style.translate = "";
+      return;
+    }
+    const stage = stageElement.getBoundingClientRect();
+    const { width, height } = toolbar.getBoundingClientRect();
+    // Offsets stay at the default position when the toolbar is translated.
+    const left = stage.left + toolbar.offsetLeft;
+    const top = stage.top + toolbar.offsetTop;
+    const gap = 8;
+    const positions = [
+      { x: left, y: top },
+      ...occludingRects.map(({ y }) => ({ x: left, y: y - gap - height })),
+      { x: stage.left + gap, y: top },
+      { x: stage.right - gap - width, y: top },
+    ];
+    const position = positions.find(
+      ({ x, y }) =>
+        y >= Math.max(stage.top, 0) + gap &&
+        y <= top &&
+        !occludingRects.some(
+          (rect) =>
+            x < rect.x + rect.width &&
+            x + width > rect.x &&
+            y < rect.y + rect.height &&
+            y + height > rect.y,
+        ),
+    );
+    toolbar.style.translate = position
+      ? `${position.x - left}px ${position.y - top}px`
+      : "";
+  }
   function applyHost(update: NonNullable<ReturnType<App["getHostContext"]>>) {
     Object.assign(state.host, update);
+    if (Object.hasOwn(update, OPENAI_OCCLUDING_RECTS_KEY)) {
+      occludingRects = (openai.occludingRects ?? []).sort((a, b) => b.y - a.y);
+    }
     if (Object.hasOwn(update, "safeAreaInsets")) {
       for (const edge of ["top", "right", "bottom", "left"] as const) {
         const value = update.safeAreaInsets?.[edge];
@@ -822,6 +864,7 @@ export function startApp() {
     document.documentElement.dataset.displayMode =
       state.host.displayMode || "inline";
     updateLibraryNavigation();
+    positionToolbar();
     draw();
   }
   async function toolResult(
@@ -1047,6 +1090,8 @@ export function startApp() {
     clearTimeout(catalogTimer);
     clearTimeout(contextTimer);
     bodyObserver.disconnect();
+    toolbarObserver.disconnect();
+    window.removeEventListener("scroll", positionToolbar);
     if (resizing !== undefined) cancelAnimationFrame(resizing);
     await unsubscribe().catch(() => {});
     library.dispose();
@@ -1487,10 +1532,15 @@ export function startApp() {
   });
   camera(state.camera);
   const bodyObserver = new ResizeObserver(() => {
+    positionToolbar();
     draw();
     resize();
   });
   bodyObserver.observe(document.body, { box: "border-box" });
+  const toolbarObserver = new ResizeObserver(positionToolbar);
+  toolbarObserver.observe(toolbar);
+  toolbarObserver.observe(stageElement);
+  window.addEventListener("scroll", positionToolbar);
   renderLibrary();
   show("library");
   if (parent !== window)

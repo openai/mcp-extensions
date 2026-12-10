@@ -86,12 +86,15 @@ const mcp = createMcpHandler(
     if (!account || !authorization)
       throw Error("Connect a demo library first.");
     const origin = new URL(requestInfo.url).origin;
-    const server = new McpServer({
-      name: "bits-and-bolts-remote",
-      title: "Bits & Bolts Remote",
-      version: "1.0.1",
-      icons,
-    });
+    const server = new McpServer(
+      {
+        name: "bits-and-bolts-remote",
+        title: "Bits & Bolts Remote",
+        version: "1.0.1",
+        icons,
+      },
+      { maxToolInputElements: 256 },
+    );
     const store = library.connect(origin, account, authorization);
     server.registerTool(
       "cad.importPart",

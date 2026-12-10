@@ -7,9 +7,9 @@ import type {
 import { z } from "zod";
 
 import {
-  createOpenAIFormContentSchema,
   OpenAIFormResultSchema,
-  OpenAIFormSchema,
+  requestedFormSchema,
+  validateFormResult,
   type OpenAIForm,
   type OpenAIFormResult,
 } from "../../shared/forms/schema.js";
@@ -58,7 +58,7 @@ export function createElicitInput(server: McpServer): OpenAIElicitInput {
       );
     }
 
-    const requestedSchema = OpenAIFormSchema.parse(params.requestedSchema);
+    const requestedSchema = requestedFormSchema.parse(params.requestedSchema);
     const result = await context.mcpReq.send(
       {
         method: OPENAI_ELICITATION_METHOD,
@@ -67,14 +67,6 @@ export function createElicitInput(server: McpServer): OpenAIElicitInput {
       OpenAIFormResultSchema,
       options,
     );
-    if (result.action === "accept") {
-      return {
-        ...result,
-        content: createOpenAIFormContentSchema(requestedSchema).parse(
-          result.content,
-        ),
-      };
-    }
-    return result;
+    return validateFormResult(requestedSchema, result);
   };
 }

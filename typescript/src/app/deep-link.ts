@@ -35,11 +35,9 @@ export type OpenAIDeepLink = {
 
 export function createDeepLink(app: App): OpenAIDeepLink {
   return {
-    getCurrent: () => {
-      const hostState = deepLinkHostStateSchema.safeParse(
+    getCurrent: () =>
+      deepLinkHostStateSchema.safeParse(
         app.getHostContext()?.[OPENAI_DEEP_LINK_KEY],
-      );
-      return hostState.success ? hostState.data : undefined;
-    },
+      ).data,
   };
 }

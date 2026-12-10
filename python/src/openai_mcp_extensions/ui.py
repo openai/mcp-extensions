@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from mcp_types import Icon
 from pydantic import Field, JsonValue, StringConstraints
+from typing_extensions import TypedDict
 
 from openai_mcp_extensions._models import NonBlankString, OpenAIStrictModel
 
@@ -54,15 +55,26 @@ OpenAIUiEntrypoint = Annotated[
 ]
 
 
-class OpenAIUiToolMetadata(OpenAIStrictModel):
+class _UiMetadata(OpenAIStrictModel):
+    def to_meta(self) -> dict[str, Any]:
+        """Return the openai/ui entry for MCP _meta."""
+        return {"openai/ui": self.model_dump(mode="json", by_alias=True, exclude_none=True)}
+
+
+class OpenAIUiToolMetadata(_UiMetadata):
     """Tool metadata carried in ``_meta["openai/ui"]``."""
 
     entrypoints: list[OpenAIUiEntrypoint] | None = None
     preferred_model_display_mode: Literal["inline", "fullscreen"] | None = None
 
 
-class OpenAIUiResourceMetadata(OpenAIStrictModel):
+class _PermissionOptions(TypedDict):
+    pass
+
+
+class OpenAIUiResourceMetadata(_UiMetadata):
     """UI resource content metadata carried in ``_meta["openai/ui"]``."""
 
     available_display_modes: list[Literal["inline", "fullscreen", "pip"]] | None = None
     preferred_display_mode: Literal["inline", "fullscreen", "pip"] | None = None
+    permissions: dict[Literal["localNetwork", "loopbackNetwork"], _PermissionOptions] | None = None

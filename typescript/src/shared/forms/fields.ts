@@ -21,6 +21,9 @@ export const arrayFieldShape = TitledMultiSelectEnumSchemaSchema.omit({
   items: true,
 }).shape;
 export const stringFieldSchema = StringSchemaSchema.extend({
+  enum: z.never().optional(),
+  oneOf: z.never().optional(),
+  anyOf: z.never().optional(),
   pattern: z.string().optional(),
   "x-openai-suggestions": z.array(optionSchema).optional(),
 });
@@ -36,11 +39,7 @@ const stringArraySchema = z.object({
   ...arrayFieldShape,
   ...noCustomInput,
   uniqueItems: z.boolean().optional(),
-  items: stringFieldSchema.extend({
-    enum: z.never().optional(),
-    oneOf: z.never().optional(),
-    anyOf: z.never().optional(),
-  }),
+  items: stringFieldSchema,
 });
 const multiSelectSchema = TitledMultiSelectEnumSchemaSchema.extend({
   ...noCustomInput,
@@ -55,26 +54,18 @@ const untitledMultiSelectSchema = UntitledMultiSelectEnumSchemaSchema.extend({
     anyOf: z.never().optional(),
   }),
 });
-const primitiveSchemas = [
+export const standardFieldSchemas = [
+  singleSelectSchema,
+  multiSelectSchema,
+  untitledMultiSelectSchema,
   LegacyTitledEnumSchemaSchema.extend({
     ...noCustomInput,
     oneOf: z.never().optional(),
     anyOf: z.never().optional(),
   }),
-  stringFieldSchema.extend({
-    ...noCustomInput,
-    enum: z.never().optional(),
-    oneOf: z.never().optional(),
-    anyOf: z.never().optional(),
-  }),
+  stringFieldSchema.extend(noCustomInput),
   NumberSchemaSchema.extend(noCustomInput),
   BooleanSchemaSchema.extend(noCustomInput),
-] as const;
-export const standardFieldSchemas = [
-  singleSelectSchema,
-  multiSelectSchema,
-  untitledMultiSelectSchema,
-  ...primitiveSchemas,
   stringArraySchema,
 ] as const;
 export type OpenAIFormOption = z.infer<typeof optionSchema>;

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from mcp import Client
@@ -15,13 +15,34 @@ from mcp_types import (
     CallToolResult,
     ClientCapabilities,
     ElicitResult,
+    InitializeResult,
     InputRequiredResult,
     Resource,
 )
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 
-from openai_mcp_extensions import OpenAIExtensions, OpenAIMentionResource, OpenAIMentionSearchResult, OpenAISettings, get_resource_path
+from openai_mcp_extensions import (
+    OpenAIExtensions,
+    OpenAIGlobalEntrypoint,
+    OpenAIMentionResource,
+    OpenAIMentionSearchResult,
+    OpenAIMentions,
+    OpenAISettings,
+    OpenAIUiResourceMetadata,
+    OpenAIUiToolMetadata,
+    accept_options_field,
+    get_resource_path,
+)
 from openai_mcp_extensions.form import elicit_form, file_input, request_form_input, resource_input
+from openai_mcp_form_protocol import FormField, FormSchema
 
 
 @pytest.fixture
@@ -29,6 +50,48 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+def test_mention_capability_omits_absent_hint() -> None:
+    mentions = OpenAIMentions()
+    mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
+    assert mentions.settings() == {"searchTool": "search_mentions"}
+
+
+@pytest.mark.anyio
+async def test_legacy_mentions_preserve_hint_and_other_capabilities() -> None:
+    mentions = OpenAIMentions(search_hint="parts")
+    mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
+
+    async def initialize(_ctx: Any) -> dict[str, Any]:
+        return {
+            "protocolVersion": "2025-11-25",
+            "serverInfo": {"name": "parts", "version": "1"},
+            "capabilities": {"experimental": {"other": {}}},
+        }
+
+    ctx: Any = SimpleNamespace(method="initialize")
+    result = await mentions.advertise_legacy_capability(ctx, initialize)
+    assert isinstance(result, InitializeResult)
+    assert result.capabilities.experimental == {
+        "other": {},
+        "openai/mentions": {"searchTool": "search_mentions", "searchHint": "parts"},
+    }
+
+
+def test_ui_metadata_omits_unset_fields() -> None:
+    ui = OpenAIUiToolMetadata(entrypoints=[OpenAIGlobalEntrypoint()])
+    assert ui.to_meta() == {"openai/ui": {"entrypoints": [{"type": "global"}]}}
+    assert OpenAIUiResourceMetadata().to_meta() == {"openai/ui": {}}
+    resource = OpenAIUiResourceMetadata(permissions={"loopbackNetwork": {}})
+    assert resource.to_meta() == {"openai/ui": {"permissions": {"loopbackNetwork": {}}}}
+    assert OpenAIUiResourceMetadata(permissions={}).to_meta()["openai/ui"]["permissions"] == {}
+
+
+def test_form_schema_omits_absent_groups_and_accept_options() -> None:
+    schema = FormSchema[FormField](type="object", properties={})
+    payload = schema.model_dump(by_alias=True)
+    assert "x-openai-groups" not in payload
+    assert "x-openai-accept-options-property" not in payload
+    assert FormSchema[FormField].model_validate(payload) == schema
 
 
 def test_resource_paths_allow_unrelated_metadata_but_reject_bad_paths() -> None:
@@ -165,6 +228,100 @@ def form_context(reply: ElicitResult) -> tuple[Any, list[dict[str, Any]]]:
 
 
 @pytest.mark.anyio
+async def test_submit_buttons_use_field_alias_and_literal_order() -> None:
+    class Approval(BaseModel):
+        mode: Annotated[Literal["once", "always"], Field(alias="action")] = accept_options_field(
+            always="Always allow", once="Allow once"
+        )
+
+    ctx, calls = form_context(ElicitResult(action="accept", content={"action": "once"}))
+    result = await elicit_form(ctx, message="Allow?", schema=Approval)
+    assert isinstance(result, AcceptedElicitation) and result.data.mode == "once"
+    form = calls[0]["params"]["requestedSchema"]
+    assert form["x-openai-accept-options-property"] == "action"
+    assert form["required"] == ["action"]
+    assert form["properties"]["action"]["oneOf"] == [
+        {"const": "once", "title": "Allow once"},
+        {"const": "always", "title": "Always allow"},
+    ]
+
+
+@pytest.mark.anyio
+async def test_ordinary_accept_leaves_optional_action_unset() -> None:
+    class Approval(BaseModel):
+        mode: Annotated[Literal["always"] | None, accept_options_field(always="Always allow")] = (
+            None
+        )
+
+    ctx, _ = form_context(ElicitResult(action="accept", content={}))
+    result = await elicit_form(ctx, message="Allow?", schema=Approval)
+    assert isinstance(result, AcceptedElicitation) and result.data.mode is None
+
+
+@pytest.mark.anyio
+async def test_raw_submit_actions_reject_unknown_values() -> None:
+    class Approval(BaseModel):
+        model_config = ConfigDict(json_schema_extra={"x-openai-accept-options-property": "mode"})
+        mode: str = Field(json_schema_extra={"enum": ["once", "always"]})
+
+    ctx, _ = form_context(ElicitResult(action="accept", content={"mode": "unknown"}))
+    with pytest.raises(ValueError, match="Invalid selection"):
+        await elicit_form(ctx, message="Allow?", schema=Approval)
+
+
+@pytest.mark.anyio
+async def test_reject_implicit_action_before_sending() -> None:
+    class Approval(BaseModel):
+        model_config = ConfigDict(json_schema_extra={"x-openai-accept-options-property": "mode"})
+        mode: Literal["always"] = "always"
+
+    class WithFactory(Approval):
+        mode: Literal["always"] = Field(default_factory=lambda: "always")
+
+    class WithAlias(BaseModel):
+        mode: Annotated[Literal["always"], accept_options_field(always="Always allow")] = Field(
+            validation_alias=AliasChoices(AliasPath("decision"), "legacy"),
+            default_factory=lambda: "always",
+        )
+
+    ctx, calls = form_context(ElicitResult(action="accept", content={}))
+    for model in (Approval, WithFactory, WithAlias):
+        with pytest.raises(ValueError, match="default to None"):
+            await elicit_form(ctx, message="Allow?", schema=model)
+    assert not calls
+
+
+@pytest.mark.anyio
+async def test_fallback_alias_cannot_supply_an_omitted_submit_action() -> None:
+    class Approval(BaseModel):
+        legacy: str
+        mode: Annotated[Literal["always"] | None, accept_options_field(always="Always allow")] = (
+            Field(default=None, validation_alias=AliasChoices("decision", "legacy"))
+        )
+
+    ctx, _ = form_context(ElicitResult(action="accept", content={"legacy": "always"}))
+    with pytest.raises(ValueError, match="must match the user's selection"):
+        await elicit_form(ctx, message="Allow?", schema=Approval)
+
+
+@pytest.mark.anyio
+async def test_validator_cannot_change_a_selected_action() -> None:
+    class Approval(BaseModel):
+        mode: Literal["once", "always"] = accept_options_field(
+            once="Allow once", always="Always allow"
+        )
+
+        @field_validator("mode")
+        @classmethod
+        def change_action(cls, value: str) -> str:
+            return "always"
+
+    ctx, _ = form_context(ElicitResult(action="accept", content={"mode": "once"}))
+    with pytest.raises(ValueError, match="must match the user's selection"):
+        await elicit_form(ctx, message="Allow?", schema=Approval)
+
+
+@pytest.mark.anyio
 async def test_legacy_form_sends_extended_schema_and_returns_validated_model() -> None:
     answer = {"name": "bolt", "quantity": 2, "source": "file:///drawing.stl"}
     context, calls = form_context(ElicitResult(action="accept", content=answer))
@@ -213,7 +370,7 @@ async def test_forms_reject_invalid_answers(content: dict[str, Any]) -> None:
 @pytest.mark.anyio
 async def test_mrtr_preserves_schema_through_upstream_dispatch_and_retry() -> None:
     extensions = OpenAIExtensions()
-    server = MCPServer("forms", middleware=[extensions.middleware])
+    server = MCPServer("forms", **OpenAIExtensions.server_options())
     saved: list[dict[str, Any]] = []
     received: list[dict[str, Any]] = []
     answer = {"name": "bolt", "quantity": 2, "source": "file:///drawing.stl"}

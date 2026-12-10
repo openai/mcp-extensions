@@ -20,6 +20,9 @@ from pydantic import (
 )
 
 from openai_mcp_extensions import (
+    OpenAIExtensions,
+    OpenAIMentionSearchResult,
+    OpenAIMentions,
     OpenAISettings,
     OpenAISettingsCapability,
     OpenAISettingsGroup,
@@ -90,13 +93,11 @@ async def test_registered_settings_validate_patches_and_return_complete_values(
         return values
 
     assert callable(read) and callable(update)
-    server = MCPServer(
-        "settings", extensions=[settings], middleware=[settings.advertise_legacy_capability]
-    )
+    mentions = OpenAIMentions(search_hint="parts")
+    mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
+    server = MCPServer("settings", **OpenAIExtensions.server_options(settings, mentions))
     tools = await server.list_tools()
-    assert len(tools) == 2
-    assert tools[0].name == read_tool
-    assert tools[1].name == update_tool
+    assert [tool.name for tool in tools] == [read_tool, update_tool, "search_mentions"]
     app = server.streamable_http_app(stateless_http=True, json_response=True)
     async with server.session_manager.run():
         async with httpx2.AsyncClient(
@@ -133,7 +134,12 @@ async def test_registered_settings_validate_patches_and_return_complete_values(
             )
             assert response.status_code == 200
             capabilities = response.json()["result"]["capabilities"]
-            assert capabilities["extensions" if modern else "experimental"]["openai/settings"] == {
+            advertised = capabilities["extensions" if modern else "experimental"]
+            assert advertised["openai/mentions"] == {
+                "searchTool": "search_mentions",
+                "searchHint": "parts",
+            }
+            assert advertised["openai/settings"] == {
                 "readTool": read_tool,
                 "updateTool": update_tool,
             }

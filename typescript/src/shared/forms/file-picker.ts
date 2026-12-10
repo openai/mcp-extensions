@@ -15,12 +15,7 @@ const fileInputSchema = z.object({
   userOptions: userOptionsSchema.optional(),
   selection: z.enum(["explicit", "implicit"]).optional(),
 });
-const uriSchema = stringFieldSchema.extend({
-  format: z.literal("uri"),
-  enum: z.never().optional(),
-  oneOf: z.never().optional(),
-  anyOf: z.never().optional(),
-});
+const uriSchema = stringFieldSchema.extend({ format: z.literal("uri") });
 export const OpenAIFileFormFieldSchema = z
   .discriminatedUnion("type", [
     uriSchema.extend({
@@ -35,42 +30,30 @@ export const OpenAIFileFormFieldSchema = z
     }),
   ])
   .superRefine((field, context) => {
+    if (field.default == null) return;
     const input = field["x-openai-input"];
-    if (field.default != null) {
-      if (input.selection === "implicit") {
-        context.addIssue({
-          code: "custom",
-          path: ["default"],
-          message: "Implicit selection cannot specify a default",
-        });
-      }
-      const defaults = Array.isArray(field.default)
-        ? field.default
-        : [field.default];
-      if (
-        defaults.some(
-          (uri) => !input.options.some((option) => option.uri === uri),
-        )
-      ) {
-        context.addIssue({
-          code: "custom",
-          path: ["default"],
-          message: "Defaults must name supplied resources",
-        });
-      }
+    if (input.selection === "implicit") {
+      context.addIssue({
+        code: "custom",
+        path: ["default"],
+        message: "Implicit selection cannot specify a default",
+      });
+    }
+    if (!usesOnlyOptions(input.options, field.default)) {
+      context.addIssue({
+        code: "custom",
+        path: ["default"],
+        message: "Defaults must name supplied resources",
+      });
     }
   });
 
 export type OpenAIFileFormField = z.infer<typeof OpenAIFileFormFieldSchema>;
 
-export function isValidFileSelection(
-  input: OpenAIFileFormField["x-openai-input"],
-  value: z.infer<z.ZodJSONSchema> | undefined,
+export function usesOnlyOptions(
+  options: readonly { uri: string }[],
+  value: unknown,
 ): boolean {
   const selected = Array.isArray(value) ? value : [value];
-  return (
-    input.selection === "implicit" ||
-    input.userOptions != null ||
-    selected.every((uri) => input.options.some((option) => option.uri === uri))
-  );
+  return selected.every((uri) => options.some((option) => option.uri === uri));
 }

@@ -316,8 +316,11 @@
       .viewer-controls {
         position: absolute;
         z-index: 1;
-        top: 16px;
-        left: 16px;
+        bottom: 16px;
+        inset-inline: 12px;
+        margin-inline: auto;
+        width: max-content;
+        max-width: calc(100% - 24px);
         display: flex;
         align-items: center;
         gap: 2px;
@@ -348,7 +351,7 @@
       }
       .stage-caption {
         position: absolute;
-        bottom: 16px;
+        top: 16px;
         left: 20px;
         right: 20px;
         display: flex;
@@ -753,10 +756,6 @@
         .stage-caption .gesture-hint {
           display: none;
         }
-        .viewer-controls {
-          top: 12px;
-          left: 12px;
-        }
         .viewer-controls select {
           max-width: 115px;
         }
@@ -834,10 +833,9 @@
           min-height: 44px;
         }
         .viewer-controls {
+          width: 380px;
           display: grid;
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
-          right: 12px;
-          max-width: 380px;
           gap: 0;
         }
         .viewer-controls select {
@@ -1017,7 +1015,11 @@
         <section id="viewer" hidden aria-label="Part workspace">
           <div class="workspace">
             <div class="model-stage">
-              <div class="viewer-controls" aria-label="View controls">
+              <div
+                id="viewer-controls"
+                class="viewer-controls"
+                aria-label="View controls"
+              >
                 <select
                   class="form-select"
                   id="camera"

@@ -13,14 +13,27 @@ from mcp.server.elicitation import (
 )
 from mcp.server.mcpserver.context import Context
 from mcp.shared.message import ServerMessageMetadata
-from mcp_types import ElicitRequestFormParams, ElicitResult, Request, ServerRequest
+from mcp_types import (
+    ClientCapabilities,
+    ElicitRequestFormParams,
+    ElicitResult,
+    Request,
+    ServerRequest,
+)
 from pydantic import ValidationError
 
-from openai_mcp_extensions.form._schema import render_form_schema
+from openai_mcp_extensions.form._schema import action_field_name, render_form_schema
 from openai_mcp_form_protocol import FormField, FormSchema, validate_form_selections
 
 OPENAI_ELICITATION_EXTENSION_ID = "openai/elicitation"
 OPENAI_ELICITATION_METHOD = "openai/elicitation/create"
+
+
+def supports_openai_form(capabilities: ClientCapabilities | None) -> bool:
+    if capabilities is None or not capabilities.extensions:
+        return False
+    settings = capabilities.extensions.get(OPENAI_ELICITATION_EXTENSION_ID)
+    return isinstance(settings, dict) and isinstance(settings.get("form"), dict)
 
 
 class _OpenAIFormRequest(Request[ElicitRequestFormParams, Literal["openai/elicitation/create"]]):
@@ -35,18 +48,12 @@ async def elicit_form(
 ) -> ElicitationResult[ElicitSchemaModelT]:
     """Request a form and return the validated Pydantic model."""
 
-    capabilities = context.client_capabilities
-    settings = (
-        (capabilities.extensions or {}).get(OPENAI_ELICITATION_EXTENSION_ID)
-        if capabilities
-        else None
-    )
-    if not isinstance(settings, dict) or not isinstance(settings.get("form"), dict):
+    if not supports_openai_form(context.client_capabilities):
         raise ValueError(
             f"The MCP client does not support {OPENAI_ELICITATION_EXTENSION_ID} form requests"
         )
 
-    requested_schema = render_form_schema(schema)
+    requested_schema, validated_form = render_form_schema(schema)
     request = _OpenAIFormRequest(
         params=ElicitRequestFormParams(
             message=message,
@@ -61,26 +68,30 @@ async def elicit_form(
         ),
     )
 
-    return validate_form_result(result, schema, requested_schema)
+    return validate_form_result(result, schema, validated_form)
 
 
 def validate_form_result(
     result: ElicitResult,
     schema: type[ElicitSchemaModelT],
-    requested_schema: dict[str, Any],
+    form: FormSchema[FormField],
 ) -> ElicitationResult[ElicitSchemaModelT]:
     if result.action == "accept":
         if result.content is None:
             raise ValueError("Received an accepted elicitation with no content")
-        validate_form_selections(
-            FormSchema[FormField].model_validate(requested_schema), result.content
-        )
+        validate_form_selections(form, result.content)
+        action = form.accept_options_property
+        submitted = result.content.get(action) if action is not None else None
         try:
-            validated_data = schema.model_validate(result.content)
+            validated_data = schema.model_validate(result.content, by_alias=True)
         except ValidationError as error:
             raise ValueError(
                 "Received an accepted elicitation whose content does not match the requested schema"
             ) from error
+        if action is not None:
+            field = action_field_name(schema, action)
+            if getattr(validated_data, field) != submitted:
+                raise ValueError("Submit action must match the user's selection")
         return AcceptedElicitation(data=validated_data)
     if result.action == "decline":
         return DeclinedElicitation()

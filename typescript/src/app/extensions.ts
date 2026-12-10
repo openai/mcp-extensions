@@ -18,6 +18,17 @@ import { createResources, type OpenAIResources } from "./resources.js";
 
 const interactionCursorSchema = z.enum(["default", "pointer"]).catch("pointer");
 
+export const OPENAI_OCCLUDING_RECTS_KEY = "openai/occludingRects";
+export const OpenAIOccludingRectsSchema = z.array(
+  z.object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number(),
+    height: z.number(),
+  }),
+);
+export type OpenAIOccludingRects = z.infer<typeof OpenAIOccludingRectsSchema>;
+
 /** OpenAI-specific extension surface for one MCP App instance. */
 export class OpenAIExtensions {
   readonly deepLink: OpenAIDeepLink;
@@ -26,6 +37,13 @@ export class OpenAIExtensions {
   private readonly messageApi: OpenAIMessage;
   private readonly modelContextApi: OpenAIModelContext;
   private readonly resourcesApi: OpenAIResources;
+
+  /** Host overlay rectangles in app viewport CSS pixels. */
+  get occludingRects(): OpenAIOccludingRects | undefined {
+    return OpenAIOccludingRectsSchema.safeParse(
+      this.app.getHostContext()?.[OPENAI_OCCLUDING_RECTS_KEY],
+    ).data;
+  }
 
   get files(): OpenAIFiles | undefined {
     return this.app.getHostCapabilities()?.experimental?.["openai/files"]

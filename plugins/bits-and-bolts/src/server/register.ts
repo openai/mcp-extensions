@@ -195,15 +195,18 @@ export function registerCadServer({
     read: () => store.readSettings(),
     update: (set) => store.updateSettings(set),
   });
-  createMentions(server).setHandler(async ({ query }) => ({
-    items: (await matching(query)).slice(0, 30).map((part) => ({
-      type: "resource_link" as const,
-      uri: part.resourceUri,
-      name: part.fileName,
-      title: part.name,
-      mimeType: "text/markdown",
-    })),
-  }));
+  createMentions(server).setHandler(
+    async ({ query }) => ({
+      items: (await matching(query)).slice(0, 30).map((part) => ({
+        type: "resource_link" as const,
+        uri: part.resourceUri,
+        name: part.fileName,
+        title: part.name,
+        mimeType: "text/markdown",
+      })),
+    }),
+    { searchHint: "parts" },
+  );
   server.registerTool(
     "cad.browse",
     {

@@ -1,6 +1,28 @@
 # Changelog
 
-## 0.2.1
+## 0.2.2 — 2026-12-10
+
+### Spec changes
+
+- **[Viewer approvals](docs/spec.md#file-extension-entrypoint)** on Desktop now let users allow a file viewer once or remember their choice.
+- **[File selection](docs/spec.md#resource-selection)** in hosted app forms on Desktop now returns local file and folder URIs without uploading the files.
+- **[Mobile support](docs/spec.md#platform-support)** now includes [settings tool actions](docs/spec.md#read-settings-tool), [named context groups](docs/spec.md#groups) and [resource links in app messages](docs/spec.md#uimessage-extensions) on iOS and Android.
+- **[Fullscreen apps](docs/spec.md#occluding-rects)** can use `openai/occludingRects` on Desktop and web to keep controls clear of the floating composer.
+- **[File viewer tabs](docs/spec.md#tab-label)** on Desktop now default to the filename.
+- **[Tab labels](docs/spec.md#tab-label)** on Desktop and web now use the MCP App’s `document.title` and `<link rel="icon">` to override the default tab title and icon.
+- **[Context attachments](docs/spec.md#uiupdate-model-context-extensions)** on Desktop and web now support `openai/description` below the title. Embedded resources also support `openai/title`.
+- **[Sandbox permissions](docs/spec.md#extended-sandbox-permissions)** now let Desktop apps request access to the local network (`localNetwork`) and localhost (`loopbackNetwork`).
+- **[Composer mentions](docs/spec.md#composer-at-mentions)** now support `searchHint` on the `openai/mentions` capability to describe what users can search for.
+- **[Form groups](docs/spec.md#field-groups)** let apps split a form into steps with `x-openai-groups`.
+- **[Form submit actions](docs/spec.md#accept-options)** let apps offer custom submit buttons with `x-openai-accept-options-property`.
+
+### SDK changes
+
+- Added `OpenAIExtensions.server_options()` to set up forms, mentions and settings in Python.
+- Added `accept_options_field` for form submit buttons and `to_meta()` for tool and resource UI metadata in Python.
+- Added [tool call logging](typescript/src/app/tool-call-logger.ts) to the TypeScript SDK.
+
+## 0.2.1 — 2026-10-21
 
 This update covers named context groups, mobile message drafts, and app mentions in the Work browser. It also clarifies numeric form answers and marks legacy aliases deprecated.
 

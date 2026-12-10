@@ -6,9 +6,9 @@ import { z } from "zod";
 
 import type { OpenAIFormRequestParams } from "./elicitation.js";
 import {
-  createOpenAIFormContentSchema,
   OpenAIFormResultSchema,
-  OpenAIFormSchema,
+  requestedFormSchema,
+  validateFormResult,
   type OpenAIFormResult,
 } from "../../shared/forms/schema.js";
 
@@ -39,18 +39,11 @@ export function requestFormInput(
       "MRTR requires MCP 2026-07-28 or newer and openai/elicitation form support",
     );
   }
-  const requestedSchema = OpenAIFormSchema.parse(params.requestedSchema);
+  const requestedSchema = requestedFormSchema.parse(params.requestedSchema);
   const responses = context.mcpReq.inputResponses;
   if (responses !== undefined && Object.hasOwn(responses, params.key)) {
     const result = OpenAIFormResultSchema.parse(responses[params.key]);
-    return result.action === "accept"
-      ? {
-          ...result,
-          content: createOpenAIFormContentSchema(requestedSchema).parse(
-            result.content,
-          ),
-        }
-      : result;
+    return validateFormResult(requestedSchema, result);
   }
   return {
     resultType: "input_required",

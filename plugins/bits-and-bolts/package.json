@@ -24,7 +24,7 @@
     "react-dom": "^19.2.0",
     "three": "^0.185.1",
     "zod": "4.4.3",
-    "@modelcontextprotocol/server": "^2.0.0"
+    "@modelcontextprotocol/server": "^2.3.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.2",
