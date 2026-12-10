@@ -1,4 +1,13 @@
-export { OpenAIExtensions } from "./extensions.js";
+export {
+  installToolCallLogger,
+  type ToolCallLoggerOptions,
+} from "./tool-call-logger.js";
+export {
+  OpenAIExtensions,
+  OPENAI_OCCLUDING_RECTS_KEY,
+  OpenAIOccludingRectsSchema,
+  type OpenAIOccludingRects,
+} from "./extensions.js";
 export {
   OPENAI_FILE_OPEN_METHOD,
   OpenAIFileOpenParamsSchema,

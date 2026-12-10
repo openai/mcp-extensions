@@ -8,10 +8,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated, Any, Generic, Literal, TypeVar, cast
 
 import anyio.to_thread
-from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
-from mcp.server.extension import Extension, ToolBinding
+from mcp.server.extension import ToolBinding
 from mcp.server.mcpserver.context import Context
-from mcp_types import CallToolResult, InitializeResult, ToolAnnotations
+from mcp_types import CallToolResult, ToolAnnotations
 from pydantic import (
     BaseModel,
     Field,
@@ -23,6 +22,7 @@ from pydantic import (
 )
 from typing_extensions import Self
 
+from openai_mcp_extensions._middleware import LegacyCapabilityExtension
 from openai_mcp_extensions._models import NonBlankString, OpenAIStrictModel
 
 OPENAI_SETTINGS_CAPABILITY_KEY = "openai/settings"
@@ -117,7 +117,7 @@ ReadHandler = Callable[[Context[Any, Any]], ValuesT | Awaitable[ValuesT]]
 UpdateHandler = Callable[[dict[str, Any], Context[Any, Any]], ValuesT | Awaitable[ValuesT]]
 
 
-class OpenAISettings(Extension, Generic[ValuesT]):
+class OpenAISettings(LegacyCapabilityExtension, Generic[ValuesT]):
     identifier = OPENAI_SETTINGS_CAPABILITY_KEY
 
     def __init__(
@@ -162,8 +162,7 @@ class OpenAISettings(Extension, Generic[ValuesT]):
             except ValidationError as error:
                 raise ValueError(f"Invalid presentation for setting {name!r}: {error}") from error
         self._schema = schema
-        self._read_tool = read_tool
-        self._update_tool = update_tool
+        self._capability = OpenAISettingsCapability(read_tool=read_tool, update_tool=update_tool)
         self._layout = OpenAISettingsReadResult.model_validate(
             {"schema": definition, "layout": layout, "values": {}}
         ).layout
@@ -182,25 +181,7 @@ class OpenAISettings(Extension, Generic[ValuesT]):
         return handler
 
     def settings(self) -> dict[str, Any]:
-        return OpenAISettingsCapability(
-            read_tool=self._read_tool, update_tool=self._update_tool
-        ).model_dump(by_alias=True)
-
-    async def advertise_legacy_capability(
-        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
-    ) -> HandlerResult:
-        """Pass as MCPServer middleware alongside extensions=[self] for legacy discovery."""
-        result = await call_next(ctx)
-        if ctx.method != "initialize":
-            return result
-        # Python v2 omits extensions from legacy responses. Use its public middleware seam.
-        # https://py.sdk.modelcontextprotocol.io/advanced/extensions/#using-an-extension
-        initialized = InitializeResult.model_validate(result)
-        initialized.capabilities.experimental = {
-            **(initialized.capabilities.experimental or {}),
-            self.identifier: self.settings(),
-        }
-        return initialized
+        return self._capability.model_dump(by_alias=True)
 
     def tools(self) -> Sequence[ToolBinding]:
         read_handler, update_handler = self._read, self._update
@@ -288,11 +269,11 @@ class OpenAISettings(Extension, Generic[ValuesT]):
             ToolBinding(
                 fn=read_settings,
                 kwargs={
-                    "name": self._read_tool,
+                    "name": self._capability.read_tool,
                     "annotations": ToolAnnotations(read_only_hint=True),
                 },
             ),
-            ToolBinding(fn=update_settings, kwargs={"name": self._update_tool}),
+            ToolBinding(fn=update_settings, kwargs={"name": self._capability.update_tool}),
         )
 
 

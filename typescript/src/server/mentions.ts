@@ -1,6 +1,7 @@
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import {
   OPENAI_MENTIONS_CAPABILITY_KEY,
+  OpenAIMentionsCapabilitySchema,
   OpenAIMentionSearchParamsSchema,
   OpenAIMentionSearchResultSchema,
   type OpenAIMentionSearchParams,
@@ -13,18 +14,26 @@ export type OpenAIMentionSearchHandler = (
 ) => OpenAIMentionSearchResult | Promise<OpenAIMentionSearchResult>;
 /** Mention-search extensions exposed for one MCP server instance. */
 export type OpenAIMentions = {
-  setHandler(handler: OpenAIMentionSearchHandler): void;
+  /** Omitting searchHint clears it. Set or clear the hint before connecting. */
+  setHandler(
+    handler: OpenAIMentionSearchHandler,
+    options?: { searchHint?: string },
+  ): void;
 };
 
 export function createMentions(
   server: Pick<McpServer, "registerTool" | "server">,
 ): OpenAIMentions {
   let mentionSearchHandler: OpenAIMentionSearchHandler | null = null;
-  let mentionsRegistered = false;
+  let registeredHint: string | undefined;
 
   return {
-    setHandler: (handler) => {
-      if (!mentionsRegistered) {
+    setHandler: (handler, { searchHint } = {}) => {
+      const capability = OpenAIMentionsCapabilitySchema.parse({
+        searchTool: "search_mentions",
+        ...(searchHint !== undefined && { searchHint }),
+      });
+      if (mentionSearchHandler == null) {
         if (server.server.transport) {
           throw new Error(
             "Register mention search before connecting the server.",
@@ -49,12 +58,13 @@ export function createMentions(
                 : await mentionSearchHandler(params, context),
           }),
         );
-        const capability = { searchTool: "search_mentions" };
+      }
+      if (mentionSearchHandler == null || searchHint !== registeredHint) {
         server.server.registerCapabilities({
           extensions: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
           experimental: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
         });
-        mentionsRegistered = true;
+        registeredHint = capability.searchHint;
       }
       mentionSearchHandler = handler;
     },

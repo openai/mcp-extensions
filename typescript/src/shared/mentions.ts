@@ -5,6 +5,7 @@ import { NonBlankStringSchema } from "./strings.js";
 export const OPENAI_MENTIONS_CAPABILITY_KEY = "openai/mentions";
 export const OpenAIMentionsCapabilitySchema = z.object({
   searchTool: NonBlankStringSchema,
+  searchHint: NonBlankStringSchema.optional(),
 });
 export type OpenAIMentionsCapability = z.infer<
   typeof OpenAIMentionsCapabilitySchema

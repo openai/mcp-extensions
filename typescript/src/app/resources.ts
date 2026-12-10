@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { OPENAI_RESOURCE_METADATA_KEY } from "../shared/resources.js";
 import { NonBlankStringSchema } from "../shared/strings.js";
+import { appProtocol } from "./protocol.js";
 
 export const OPENAI_MCP_APP_RESOURCE_WRITE_METHOD = "openai/resources/write";
 
@@ -141,60 +142,15 @@ export type OpenAIResources = {
   ): Promise<OpenAIResourceWriteResult>;
 };
 
-type OpenAIResourceWriteRequest = {
-  method: typeof OPENAI_MCP_APP_RESOURCE_WRITE_METHOD;
-  params: OpenAIResourceWriteParams;
-};
-
-type OpenAIResourceProtocol = {
-  request(
-    request: OpenAIResourceWriteRequest,
-    resultSchema: typeof OpenAIResourceWriteResultSchema,
-    options?: RequestOptions,
-  ): Promise<OpenAIResourceWriteResult>;
-  request(
-    request: SubscribeRequest | UnsubscribeRequest,
-    resultSchema: typeof EmptyResultSchema,
-    options?: RequestOptions,
-  ): Promise<EmptyResult>;
-  setNotificationHandler(
-    notificationSchema: typeof ResourceUpdatedNotificationSchema,
-    handler: OpenAIResourceUpdatedHandler,
-  ): void;
-};
-
-function createResourceRead(app: App): OpenAIResourceRead {
-  return async (
-    { representation, ...params }: Parameters<OpenAIResourceRead>[0],
-    options?: RequestOptions,
-  ): Promise<OpenAIResourceReadResult> => {
-    const resource = await app.readServerResource(
-      representation == null
-        ? params
-        : {
-            ...params,
-            _meta: {
-              ...params._meta,
-              [OPENAI_RESOURCE_METADATA_KEY]: {
-                ...params._meta?.[OPENAI_RESOURCE_METADATA_KEY],
-                representation,
-              },
-            },
-          },
-      options,
-    );
-    return {
-      ...resource,
-      contents: resource.contents.map((content) => ({
-        ...content,
-        openaiMetadata: getOpenAIResourceMetadata(content._meta),
-      })),
-    };
-  };
-}
-
 export function createResources(app: App): OpenAIResources {
-  const protocol = app as unknown as OpenAIResourceProtocol;
+  const protocol = appProtocol<
+    | SubscribeRequest
+    | UnsubscribeRequest
+    | {
+        method: typeof OPENAI_MCP_APP_RESOURCE_WRITE_METHOD;
+        params: OpenAIResourceWriteParams;
+      }
+  >(app);
   const updateHandlers = new Set<OpenAIResourceUpdatedHandler>();
   let hasUpdateHandler = false;
 
@@ -219,7 +175,32 @@ export function createResources(app: App): OpenAIResources {
         updateHandlers.delete(handler);
       };
     },
-    read: createResourceRead(app),
+    async read({ representation, ...params }, options) {
+      const resource = await app.readServerResource(
+        representation == null
+          ? params
+          : {
+              ...params,
+              _meta: {
+                ...params._meta,
+                [OPENAI_RESOURCE_METADATA_KEY]: {
+                  ...params._meta?.[OPENAI_RESOURCE_METADATA_KEY],
+                  representation,
+                },
+              },
+            },
+        options,
+      );
+      return {
+        ...resource,
+        contents: resource.contents.map((content) => ({
+          ...content,
+          openaiMetadata: OpenAIResourceContentMetadataSchema.safeParse(
+            content._meta,
+          ).data?.[OPENAI_RESOURCE_METADATA_KEY],
+        })),
+      };
+    },
     subscribe: (params, options) =>
       protocol.request(
         { method: "resources/subscribe", params },
@@ -236,23 +217,10 @@ export function createResources(app: App): OpenAIResources {
       protocol.request(
         {
           method: OPENAI_MCP_APP_RESOURCE_WRITE_METHOD,
-          params: OpenAIResourceWriteParamsSchema.parse({ uri, ...content }),
+          params: OpenAIResourceWriteParamsSchema.parse({ ...content, uri }),
         },
         OpenAIResourceWriteResultSchema,
         options,
       ),
   };
-}
-
-function getOpenAIResourceMetadata(
-  meta: ReadResourceResult["contents"][number]["_meta"],
-): OpenAIResourceMetadata | undefined {
-  const parsedMetadata = OpenAIResourceContentMetadataSchema.safeParse(
-    meta ?? {},
-  );
-  if (!parsedMetadata.success) {
-    return undefined;
-  }
-
-  return parsedMetadata.data[OPENAI_RESOURCE_METADATA_KEY];
 }

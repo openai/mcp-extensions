@@ -20,14 +20,14 @@ def test_quick_action_serializes_the_shared_wire_contract() -> None:
                     target=OpenAIUiQuickActionToolTarget(
                         type="tool",
                         name="create_issue",
-                        arguments={"labels": ["bug", "desktop"], "notify": False},
+                        arguments={"labels": ["bug", "desktop"], "notify": False, "owner": None},
                     ),
                 )
             )
         ]
     )
 
-    wire = metadata.model_dump(mode="json", by_alias=True, exclude_none=True)
+    wire = metadata.to_meta()["openai/ui"]
     assert wire == {
         "entrypoints": [
             {
@@ -38,7 +38,7 @@ def test_quick_action_serializes_the_shared_wire_contract() -> None:
                     "target": {
                         "type": "tool",
                         "name": "create_issue",
-                        "arguments": {"labels": ["bug", "desktop"], "notify": False},
+                        "arguments": {"labels": ["bug", "desktop"], "notify": False, "owner": None},
                     },
                 },
             }

@@ -2,31 +2,32 @@
 
 This spec outlines every extension and exactly how it builds on top of the existing MCP spec. In most cases, it is easier to use these extensions via our TypeScript and Python SDKs:
 
-- [TypeScript SDK](https://github.com/openai/mcp-extensions/blob/main/typescript/README.md) (MCP Servers and MCP Apps)
-- [Python SDK](https://github.com/openai/mcp-extensions/blob/main/python/README.md) (MCP Servers only)
+- [TypeScript SDK](../typescript/README.md) (MCP Servers and MCP Apps)
+- [Python SDK](../python/README.md) (MCP Servers only)
 
 `MCP.<Type>` refers to the corresponding type in the [MCP schema reference](https://modelcontextprotocol.io/specification/2026-07-28/schema).
 
 ## Platform Support
 
-Web refers to the Work browser, excluding classic ChatGPT. Asterisks link to remaining platform limitations.
+This table covers Desktop 26.1204 and ChatGPT 1.2026.335 on iOS and Android. Web refers to hosted Work in the browser.
 
-| Feature                                                      | Desktop   | Web                                              | iOS                                 | Android       |
-| ------------------------------------------------------------ | --------- | ------------------------------------------------ | ----------------------------------- | ------------- |
-| [Global entrypoint](#global-entrypoint)                      | Supported | Supported                                        | Supported                           | Supported     |
-| [Deep links](#deep-links)                                    | Supported | Supported                                        | Supported                           | Not supported |
-| [Thread entrypoint](#thread-entrypoint)                      | Supported | Supported                                        | Supported                           | Supported     |
-| [File entrypoint](#file-extension-entrypoint)                | Supported | Not supported                                    | Not supported                       | Not supported |
-| [Resource display modes](#display-modes)                     | Supported | Supported                                        | Supported                           | Supported     |
-| [Plugin onboarding](#plugin-onboarding)                      | Supported | Supported                                        | Supported                           | Supported     |
-| [Structured settings](#structured-settings)                  | Supported | Supported                                        | Supported                           | Supported     |
-| [Extended model context](#uiupdate-model-context-extensions) | Supported | [Supported*](#uiupdate-model-context-extensions) | [Supported*](#thumbnails)           | Supported     |
-| [WebMCP](#webmcp)                                            | Supported | Not supported                                    | Not supported                       | Not supported |
-| [Composer at-mentions](#composer-at-mentions)                | Supported | Supported                                        | Not supported                       | Not supported |
-| [Extended message sending](#uimessage-extensions)            | Supported | Supported                                        | [Supported*](#uimessage-extensions) | Supported     |
-| [Extended forms](#openai-form-elicitation)                   | Supported | [Supported*](#resource-selection)                | Not supported                       | Not supported |
-| [File resources](#filesystem-access)                         | Supported | Not supported                                    | Not supported                       | Not supported |
-| [File opening](#opening-local-files)                         | Supported | Not supported                                    | Not supported                       | Not supported |
+| Feature                                                       | Desktop                           | Web                                    | iOS                                            | Android                                        |
+| ------------------------------------------------------------- | --------------------------------- | -------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| [Tab label](#tab-label)                                       | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
+| [Global entrypoint](#global-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [Thread entrypoint](#thread-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [File entrypoint](#file-extension-entrypoint)                 | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [File resources](#resource-apis)                              | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Structured settings](#structured-settings)                   | [Supported*](#read-settings-tool) | [Supported*](#read-settings-tool)      | Supported                                      | Supported                                      |
+| [Extended sandbox permissions](#extended-sandbox-permissions) | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Resource display modes](#display-modes)                      | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [Occluding rects](#occluding-rects)                           | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
+| [Extended model context](#uiupdate-model-context-extensions)  | Supported                         | Supported                              | [Supported*](#content-presentation)            | [Supported*](#content-presentation)            |
+| [WebMCP](#webmcp)                                             | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Extended message sending](#uimessage-extensions)             | Supported                         | Supported                              | [Supported*](#prompt-target-and-send-behavior) | [Supported*](#prompt-target-and-send-behavior) |
+| [File opening](#opening-local-files)                          | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Composer at-mentions](#composer-at-mentions)                 | Supported                         | Supported                              | [Supported*](#search-tool)                     | [Supported*](#search-tool)                     |
+| [Extended forms](#openai-form-elicitation)                    | Supported                         | [Supported*](#openai-form-elicitation) | Not supported                                  | Not supported                                  |
 
 ## Server Capabilities
 
@@ -37,41 +38,47 @@ Servers advertise named capabilities at these locations:
 | `2026-07-28` or newer   | `server/discover` | `capabilities["extensions"]`                                          |
 | `2025-11-25` or earlier | `initialize`      | `capabilities["extensions"]` or legacy `capabilities["experimental"]` |
 
+## MCP App Label
+
+A label pairs a title with an icon to visually identify an MCP App throughout ChatGPT.
+
+### Title
+
+ChatGPT uses the [MCP tool display name](https://modelcontextprotocol.io/specification/latest/schema#tool) for the title.
+
+### Icon
+
+ChatGPT uses the first available icon in this order.
+
+1. Tool icon
+   - The tool’s `tools/list` entry supplies its `icons`.
+2. Server icon
+   - For local servers, the icon comes from MCP server metadata ([current protocol](https://modelcontextprotocol.io/specification/2026-07-28/schema#resultmetaobject), [legacy protocol](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)).
+   - For hosted apps, the icon is the registered app logo.
+3. Generic fallback
+
+### Tab Label
+
+On Desktop and Web, each MCP App can customize its tab label.
+
+- A nonempty `document.title` overrides the [tool title](#title) or, for Desktop file tabs, the filename.
+- A favicon (`<link rel="icon">`) overrides the [default icon](#icon) if it loads.
+
 ## MCP App Entrypoints
 
 Normally, [MCP Apps](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx) can only be invoked via the model. However, it may be convenient to allow users to open your MCP App via static entrypoints.
 
-You can define up to three entrypoints on any MCP App:
+MCP Apps can define these entrypoint types:
 
 - Global: Available in the primary sidebar navigation.
 - Thread: Available as a content tab within a thread.
 - File: File extension handler to render matching files referenced from any part of any thread.
 
+Entrypoints are registered by adding one or more entries to `_meta["openai/ui"]["entrypoints"]`, as defined below.
+
 ### Behavior Details
 
-- Entrypoints are registered by adding one or more entries to `_meta["openai/ui"]["entrypoints"]`, as defined below.
 - `_meta["ui"]["visibility"]` normally controls model versus user visibility. This field is ignored when an MCP App is invoked as an entrypoint.
-
-### Entrypoint Icons
-
-An icon helps users identify the MCP Server in navigation.
-
-Entrypoint icons are resolved in the following priority order:
-
-1. The `icons` property in the MCP App’s `tools/list` entry.
-2. The MCP Server icon for local MCP Servers, or the registered app logo for hosted MCP Apps. Server icons come from `_meta["io.modelcontextprotocol/serverInfo"]["icons"]` in `server/discover`, or `serverInfo["icons"]` in `initialize` for MCP Servers that do not implement `server/discover`.
-3. A generic fallback icon.
-
-### Titles
-
-All entrypoints will be rendered with a title.
-
-#### Behavior Details
-
-- The title comes from the first defined property in the following list on your MCP App’s `tools/list` entry:
-  - `title`
-  - `annotations["title"]`
-  - `name`
 
 ### Global Entrypoint
 
@@ -79,10 +86,11 @@ Global entrypoints expose apps that users can open fullscreen from global naviga
 
 ![Global CAD Parts Library](resources/01-global-library.png)
 
+The server MUST accept `{}` as the tool arguments when the entrypoint opens.
+
 #### Behavior Details
 
-- On Desktop: requests that target the current thread, such as `ui/update-model-context` and `ui/message`, use the global entrypoint's thread.
-- The server MUST accept `{}` as the tool arguments when the entrypoint opens.
+- On Desktop, requests that target the current thread, such as `ui/update-model-context` and `ui/message`, use the global entrypoint’s thread.
 
 #### Schema
 
@@ -98,13 +106,14 @@ interface GlobalEntrypoint {
 
 ```json
 {
-  "name": "cad.library",
+  "name": "cad.browse",
   "inputSchema": {
     "type": "object"
   },
   "_meta": {
     "ui": {
-      "resourceUri": "ui://bits-and-bolts/library"
+      "resourceUri": "ui://bits-and-bolts/global-v35",
+      "visibility": ["app"]
     },
     "openai/ui": {
       "entrypoints": [
@@ -250,9 +259,13 @@ interface ThreadEntrypoint {
 
 File extension entrypoints let MCP Apps advertise support for file types (for example, `.ipynb` or `.stl`) and provide a custom viewer in place of the default file viewer.
 
+When users open a file manually on Desktop, **Allow once** applies to the current tab. **Always allow** saves the viewer for that file type on the current host. App-initiated requests still require approval before sharing a file with a plugin.
+
 File extension entrypoints use extended MCP Resource APIs for reading, subscribing to, and updating the files that invoked them.
 
 ![STL file opened in a CAD file extension handler](resources/03-file-viewer.png)
+
+Servers MUST use the file-extension form (a string that starts with ".") of HTML's [`accept` attribute](https://html.spec.whatwg.org/multipage/input.html#attr-input-accept) for each value in `extensions`.
 
 #### Capability Advertisement
 
@@ -273,7 +286,6 @@ MCP App `initialize` result:
 
 #### Behavior Details
 
-- Servers MUST use the file-extension form (a string that starts with ".") of HTML's [`accept` attribute](https://html.spec.whatwg.org/multipage/input.html#attr-input-accept) for each value in `extensions`.
 - The MCP Server tool receives `FileInput` as its arguments when the entrypoint opens.
   - `resourceUri`
     - Opaque URI that WILL NOT directly map to a filesystem path.
@@ -356,41 +368,50 @@ Notification:
 }
 ```
 
-#### Filesystem Access
+<a id="filesystem-access"></a>
 
-Because MCP Apps can execute untrusted JavaScript, ChatGPT will never directly provide raw filesystem paths to MCP Apps. Instead, [MCP resource methods](https://modelcontextprotocol.io/specification/2026-07-28/server/resources) should be used.
+#### Resource APIs
 
-For more advanced filesystem usage, such as reading relative files or parsing very large files that can't be transferred via a single MCP resource request, use dedicated tools handled by the MCP Server.
-
-Tool calls from an MCP App to its MCP Server within a file extension entrypoint will be intercepted and amended with `_meta["openai/resource"]["path"]`. Its value is the absolute filesystem path of the opened resource.
-
-Once the MCP Server has the path, it can do anything with it, including sending the path back to the MCP App if it is trusted.
+By default, use the standard [MCP resource APIs](https://modelcontextprotocol.io/specification/2026-07-28/server/resources) to read the opened file in your MCP App, and [`openai/resources/write`](#resource-writes) to write it. Desktop intercepts and handles all resource requests for the file's opaque `resourceUri`.
 
 ```mermaid
 sequenceDiagram
+  autonumber
   participant App as MCP App
-  participant Host
-  participant Server as MCP Server
+  participant Host as Desktop
 
-  alt Resource operation
-    App->>Host: Read, subscribe, or write using the opaque URI
-    Host-->>App: Result or resource update
-  else Tool call
-    App->>Host: tools/call
-    Host->>Server: tools/call + _meta["openai/resource"].path
-    Server-->>Host: Tool result
-    Host-->>App: Tool result
-  end
+  App->>Host: Resource request (file.resourceUri)
+  Host->>Host: Intercept and handle
+  Host-->>App: Result or resource update
+```
+
+#### Tool Calls
+
+For more advanced filesystem usage, such as reading relative files or parsing very large files that can't be transferred via a single MCP resource request, use dedicated tools handled by a local MCP Server.
+
+ChatGPT intercepts every tool call from a file extension MCP App to its local MCP Server and sets `_meta["openai/resource"]["path"]` to the absolute filesystem path of the file open in that viewer. This metadata is provided by ChatGPT from the file viewer's context.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App as MCP App
+  participant Host as Desktop
+  participant Server as Local MCP Server
+
+  App->>Host: tools/call
+  Host->>Host: Intercept and add file path
+  Host->>Server: tools/call + _meta["openai/resource"]["path"]
+  Server-->>Host: Tool result
+  Host-->>App: Tool result
 ```
 
 #### `resources/read` Representation
 
 By default, MCP Servers determine whether the right [representation](https://modelcontextprotocol.io/specification/2026-07-28/server/resources#resource-contents) for a resource is text or a base64-encoded blob. However, a `resources/read` call for a file extension entrypoint is handled by ChatGPT, which cannot infer what the correct representation should be. To specify the ideal representation, set `_meta["openai/resource"]["representation"]` to either `"text"` or `"blob"`.
 
-##### Behavior Details
+If the representation is unspecified, an MCP App SHOULD be able to handle either text or blob results.
 
-- If the representation is unspecified, an MCP App SHOULD be able to handle either text or blob results.
-- If a representation is requested from a URI other than the one that represents the file extension entrypoint, it is up to the MCP Server to respect the representation request.
+If a representation is requested from a URI other than the one that represents the file extension entrypoint, it is up to the MCP Server to respect the representation request.
 
 ##### Examples
 
@@ -412,20 +433,19 @@ Request:
 
 MCP Apps receive change notifications through `notifications/resources/updated`.
 
-##### Behavior Details
-
-- MCP Apps MAY subscribe to changes to their `resourceUri` with `resources/subscribe` and stop receiving updates with `resources/unsubscribe`.
+MCP Apps MAY subscribe to changes to their `resourceUri` with `resources/subscribe` and stop receiving updates with `resources/unsubscribe`.
 
 #### Resource Writes
 
 The MCP protocol normally only allows you to read resources and subscribe to changes to them. File extension entrypoints support updating the resource to enable rich editor experiences within ChatGPT via an `openai/resources/write` method.
 
+MCP Apps MAY call `openai/resources/write` only with the `file["resourceUri"]` supplied to them by a file extension entrypoint.
+
+MCP Apps MAY NOT call `openai/resources/write` if `writable` was not set to true when reading the file.
+
 ##### Behavior Details
 
 - MCP Apps MAY receive `_meta["openai/resource"]` on a content item in a `resources/read` result for a file opened via a file extension entrypoint.
-- MCP Apps MAY call `openai/resources/write` with the `file["resourceUri"]` given to them via a file extension entrypoint.
-- MCP Apps MAY NOT call `openai/resources/write` with any other URI.
-- MCP Apps MAY NOT call `openai/resources/write` if `writable` was not set to true when reading the file.
 - If `ifMatch` is provided, the resource will only be updated if the ETag provided matches the latest value.
 
 ##### Schema
@@ -525,6 +545,8 @@ Structured settings let MCP Apps contribute settings to the plugin details page 
 
 ![Structured settings on the Bits & Bolts plugin page](resources/07-settings-entrypoint.png)
 
+MCP Servers are responsible for persisting settings.
+
 ### Capability Advertisement
 
 Servers advertise `openai/settings` through [server capabilities](#server-capabilities).
@@ -582,13 +604,6 @@ Servers advertise `openai/settings` through [server capabilities](#server-capabi
 }
 ```
 
-### Behavior Details
-
-- `SettingsCapability` returns two tools:
-  - `readTool` reads the type-safe schema, current values, and layout for the settings.
-  - `updateTool` receives updates for changed settings from ChatGPT.
-- MCP Servers are responsible for persisting settings.
-
 ### Schema
 
 ```ts
@@ -603,24 +618,16 @@ interface SettingsCapability {
 
 ### Read Settings Tool
 
-Settings combine primitive fields and tool actions.
+ChatGPT calls `readTool` to get the settings schema, values, and layout.
+
+Servers MUST accept `{}` for the read tool, and calls to it must be read-only. Servers MUST declare an `outputSchema` describing `SettingsReadResult`.
 
 #### Behavior Details
 
-- Servers MUST accept `{}` for the read tool, and calls to it must be read-only.
-- `outputSchema`
-  - Servers MUST declare an `outputSchema` describing `SettingsReadResult`.
-  - The example response contains an `outputSchema` you can use.
-- `values`
-  - Servers MUST provide a current or default value in `values` for every schema property.
-- `layout`
-  - Servers MAY use `layout` to group settings and add tool actions into logical groupings.
-  - Fields omitted from `layout` appear in an "Other settings" group after the listed groups.
-- Primitive settings only support boolean, string (with optional enum), number, and integer types.
-- Tool settings may correspond to MCP App tools or regular tools.
-  - Tool actions use the referenced tool's display name: `title`, then `annotations.title`, then `name`.
-  - Regular tools: when the button is clicked, ChatGPT will render a spinner followed by a tooltip containing text from the tool call response.
-  - MCP App tools: when the button is clicked, ChatGPT will render the MCP App in a modal on top of settings. This can be used for bespoke settings such as a payment method entry form.
+- Hosted settings on Desktop and Web show only property items. Local Desktop settings, iOS and Android also show tool actions.
+- Fields omitted from `layout` appear in an "Other settings" group after the listed groups.
+- Each tool action button displays the [tool title](#title).
+- Selecting a regular tool shows its response text. Selecting an MCP App tool opens the app.
 
 #### Schema
 
@@ -833,6 +840,45 @@ Request:
 }
 ```
 
+## Extended Sandbox Permissions
+
+Standard [MCP Apps permissions](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx) such as `camera`, `microphone`, `geolocation` and `clipboardWrite` belong under `_meta.ui.permissions`.
+
+![Desktop asks whether Bits & Bolts can use the microphone](resources/microphone-permission.png)
+
+Desktop defines two additional permissions under `_meta["openai/ui"].permissions`.
+
+- [`localNetwork`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy/local-network)
+- [`loopbackNetwork`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy/loopback-network)
+
+### Behavior Details
+
+- On Desktop, users can change permissions under **Device access** on the plugin’s detail page.
+
+### Examples
+
+`resources/read` content item with `loopbackNetwork` and a matching `connectDomains` entry:
+
+```json
+{
+  "uri": "ui://example/app",
+  "mimeType": "text/html;profile=mcp-app",
+  "text": "<!doctype html><html>...</html>",
+  "_meta": {
+    "ui": {
+      "csp": {
+        "connectDomains": ["http://localhost:3000"]
+      }
+    },
+    "openai/ui": {
+      "permissions": {
+        "loopbackNetwork": {}
+      }
+    }
+  }
+}
+```
+
 ## Display Modes
 
 The MCP Apps specification defines [display modes](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#display-modes) to specify where MCP Apps can be rendered. However, [`appCapabilities.availableDisplayModes`](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#declaring-support) is available only after app initialization, which can take time. ChatGPT also recognizes `_meta["openai/ui"].availableDisplayModes` on the UI resource content item so it can choose a supported mode immediately.
@@ -879,37 +925,23 @@ interface DisplayModes {
 }
 ```
 
-## Plugin Onboarding
+## Occluding Rects
 
-Onboarding provides a setup skill for users to run after installation. Setup invokes the onboarding skill in a new conversation, or in the existing thread if the plugin was installed during a conversation.
-
-![Plugin onboarding](resources/12-plugin-onboarding.png)
-
-### Behavior Details
-
-- Plugins MAY set `extensions["com.openai"]["onboardingSkill"]` in their manifest to a path relative to the plugin root, referencing a packaged skill.
-
-### Examples
-
-Manifest:
+MCP Apps can use `hostContext["openai/occludingRects"]` to keep controls clear of the floating composer. Each rectangle uses CSS pixels relative to the top-left of the app viewport.
 
 ```json
 {
-  "name": "bits-and-bolts",
-  "skills": "./skills/",
-  "extensions": {
-    "com.openai": {
-      "onboardingSkill": "./skills/setup/SKILL.md"
-    }
-  }
+  "openai/occludingRects": [{ "x": 120, "y": 520, "width": 640, "height": 96 }]
 }
 ```
+
+The host sends updated bounds through `ui/notifications/host-context-changed` after the composer finishes moving or resizing. The array is empty outside fullscreen or when nothing overlaps. Older hosts may omit the field.
 
 ## `ui/update-model-context` Extensions
 
 This extension clarifies and extends the behavior of `ui/update-model-context`.
 
-![Text, resource link, embedded resource, and image in the model context popover](resources/08-model-context-attachments.png)
+![Selected parts grouped in the composer with part details, a snapshot, a resource link and a comment](resources/08-model-context-attachments.png)
 
 ### Capability Advertisement
 
@@ -939,13 +971,11 @@ MCP App `initialize` result:
 
 ### Behavior Details
 
-- On Web: image content in model context is not yet supported.
+- Each group appears in one popover. Users can remove the group or an individual block.
 - Content block `_meta` is excluded from model input.
 - `ui/update-model-context` is idempotent. Each call replaces the model context previously supplied by the same MCP App instance.
 
 ### Groups
-
-![Bits & Bolts context groups](resources/model-context-groups.png)
 
 Group metadata labels related content blocks.
 
@@ -956,9 +986,11 @@ type ModelContextGroup = {
 };
 ```
 
-MCP Apps MAY set `_meta["openai/group"]` to a `ModelContextGroup` object on any content block in `ui/update-model-context`.
+MCP Apps MAY set `_meta["openai/group"]` to a `ModelContextGroup` object on any content block in `ui/update-model-context`. The group title MUST be a non-empty string.
 
-The group title MUST be a non-empty string. Content blocks without a usable group title use the "Context" group.
+#### Behavior Details
+
+- Content blocks without a usable group title use the "Context" group.
 
 #### Examples
 
@@ -1051,22 +1083,30 @@ Notification (context cleared):
 }
 ```
 
-### Titles
+<a id="titles-1"></a>
 
-Titles provide human-readable labels for text attachments and alt text for images.
+### Content presentation
 
-MCP Apps MAY set `_meta["openai/title"]` to a non-empty string on `text` and `image` content blocks.
+Apps can optionally provide a human-readable title or description alongside the raw content.
 
-#### Examples
+On `text`, `image`, and embedded `resource` blocks, the title and description are optional, non-empty strings in the block’s `_meta`.
 
-Text block in `ui/update-model-context` with a title:
+- `openai/title` labels the attachment and provides alt text for images.
+- iOS and Android don’t currently show `openai/description`.
+
+Bits & Bolts part attachment
 
 ```json
 {
-  "type": "text",
-  "text": "Selected: agent dial",
+  "type": "resource",
   "_meta": {
-    "openai/title": "Agent dial"
+    "openai/title": "M6 hex bolt",
+    "openai/description": "20 mm long"
+  },
+  "resource": {
+    "uri": "cad://parts/hex-bolt",
+    "mimeType": "application/json",
+    "text": "{\"thread\":\"M6\",\"lengthMm\":20}"
   }
 }
 ```
@@ -1076,10 +1116,6 @@ Text block in `ui/update-model-context` with a title:
 Thumbnails give text attachments a visual representation of their context.
 
 MCP Apps MAY set `_meta["openai/thumbnail"]` to an `MCP.Icon` on `text` content blocks in `ui/update-model-context`.
-
-#### Behavior Details
-
-- On iOS: `openai/thumbnail` is not yet supported.
 
 #### Examples
 
@@ -1101,11 +1137,12 @@ Text block in `ui/update-model-context` with a thumbnail:
 
 Sometimes, it is useful to provide context to the model without showing a removable composer attachment to the user.
 
+MCP Apps returning serialized `structuredContent` in a text content block for [MCP backward compatibility](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content) SHOULD set that block's `annotations.audience` to `["assistant"]`.
+
 #### Behavior Details
 
 - Content blocks marked with `annotations.audience: ["assistant"]` are hidden from the user.
   - All model context is sent to the model regardless of audience.
-- MCP Apps returning serialized `structuredContent` in a text content block for [MCP backward compatibility](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content) SHOULD set that block's `annotations.audience` to `["assistant"]`.
 
 #### Examples
 
@@ -1135,18 +1172,17 @@ Request:
 
 ### WebMCP
 
-Agents can discover and call tools registered by expanded MCP Apps through `document.modelContext`.
-
-- WebMCP is available only on Desktop.
-- ChatGPT does not support the MCP Apps SDK’s `App.registerTool()`.
+Agents can discover and call tools that expanded MCP Apps register through [`document.modelContext`](https://webmachinelearning.github.io/webmcp/).
 
 ## `ui/message` Extensions
 
-This extension adds metadata to [`ui/message`](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#mcp-apps-specific-messages) to control its behavior in ChatGPT.
+<a id="titles-2"></a>
+
+[`ui/message`](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#mcp-apps-specific-messages) supports the same [content blocks](#supported-content) and [content presentation metadata](#content-presentation) as `ui/update-model-context`.
 
 ### Capability Advertisement
 
-Support for this extension is indicated by `"openai/message": {}`.
+The host advertises extended messaging through `hostCapabilities.experimental["openai/message"]`.
 
 MCP App `initialize` result:
 
@@ -1158,7 +1194,9 @@ MCP App `initialize` result:
     "protocolVersion": "2026-01-26",
     "hostInfo": { "name": "example-host", "version": "1.0.0" },
     "hostCapabilities": {
-      "experimental": { "openai/message": {} },
+      "experimental": {
+        "openai/message": {}
+      },
       "message": {
         "text": {}
       }
@@ -1170,25 +1208,16 @@ MCP App `initialize` result:
 
 ### Behavior Details
 
-- On iOS: `ui/message` does not support resource links.
-- `ui/message` supports the [same content types](#supported-content) as `ui/update-model-context`.
-
-### Titles
-
-Messages support the same [content titles](#titles-1) as model context.
-
-Untitled text becomes ordinary message text, while titled text becomes a labeled inline item that can be removed as a single unit.
-
-MCP Apps SHOULD NOT display titled text items as selected. Apps are not notified when an item is removed from the composer.
+- Text blocks without `openai/title` are inserted inline into the message.
 
 ### Prompt Target and Send Behavior
 
-This extension adds metadata to [`ui/message`](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#mcp-apps-specific-messages) to control its behavior in ChatGPT.
+[`ui/message`](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#mcp-apps-specific-messages) supports the `active` and `new` targets.
 
 #### Behavior Details
 
 - Defaults when undefined: `{ target: "active", send: true }`.
-- For supported target/send combinations, `send: false` appends content to the active draft or opens a fresh editable draft when `target: "new"`, without submitting it.
+- With `send: false`, the host appends to the active draft or opens a fresh draft for `target: "new"`. Desktop and Web reject the entire draft if any block is visible only to the assistant.
 
 #### Schema
 
@@ -1201,17 +1230,10 @@ interface MessageParams {
   };
 }
 
-type MessageOptions =
-  | {
-      /** Which conversation receives the content. */
-      target: "new";
-      /** Whether to send the content immediately. */
-      send?: boolean;
-    }
-  | {
-      target?: "active";
-      send?: boolean;
-    };
+interface MessageOptions {
+  target?: "active" | "new";
+  send?: boolean;
+}
 ```
 
 #### Examples
@@ -1328,35 +1350,45 @@ Response:
 
 ## Composer At-Mentions
 
-Normally, users can only at-mention a plugin or MCP Server. The at-mention capability allows your plugin to expose a searchable list of items (people, files, channels, etc.) that the user can mention individually in their prompt.
+Apps can expose searchable items, such as people, files and channels, that users can @mention in a prompt.
 
 ![CAD Parts Library results in the composer at-mention picker](resources/05-composer-mention.png)
 
-### Behavior Details
+### Capability Advertisement
 
-- The at-mention tool is responsible for handling the at-mention request, which includes a typeahead search query, and returning items for the user to choose from.
-- Returned items may be resource links.
-- Servers advertise `openai/mentions: { searchTool: string }` through [server capabilities](#server-capabilities). `searchTool` is the non-blank name of a read-only tool on that server.
-- The tool named by `searchTool` MUST set `annotations.readOnlyHint` to `true`.
-- At-mention tools MUST include `"app"` in `_meta["ui"]["visibility"]`.
+Servers advertise `openai/mentions` through [server capabilities](#server-capabilities).
 
 > **Deprecated:** `_meta["openai/extensions"]["mentions/search"]: {}` remains supported when the `openai/mentions` capability is absent. Advertise the capability instead.
 
-### Examples
+#### Schema
+
+```ts
+interface MentionsCapability {
+  /** Non-blank name of a tool on this server. */
+  searchTool: string;
+  /** Kind of results users can expect when searching in the composer. */
+  searchHint?: string;
+}
+```
+
+#### Examples
 
 Mention-search capability:
 
 ```json
 {
   "extensions": {
-    "openai/mentions": { "searchTool": "cad.mentions" }
+    "openai/mentions": {
+      "searchTool": "cad.mentions",
+      "searchHint": "parts"
+    }
   }
 }
 ```
 
-### Search Parameters
+### Search Tool
 
-The at-mention tool accepts these arguments:
+The at-mention tool accepts a query and returns matching items.
 
 #### Schema
 
@@ -1369,6 +1401,10 @@ interface MentionSearchResult {
   items: ResourceLink[];
 }
 ```
+
+#### Behavior Details
+
+- On iOS and Android, app resource search is unavailable in device-connected Codex Remote sessions.
 
 #### Examples
 
@@ -1410,6 +1446,12 @@ Extended forms expand on [MCP form elicitation](https://modelcontextprotocol.io/
 
 **NOTE:** OpenAI-registered MCP servers require MCP `2026-07-28` or later with [multi-round-trip requests (MRTR)](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) for form elicitation. Direct MCP connections still support legacy forms.
 
+On connections that negotiate `2026-07-28` or later, MCP Servers SHOULD use [multi-round-trip elicitation](#multi-round-trip-elicitation).
+
+On connections that negotiate an earlier protocol version, MCP Servers MUST use `openai/elicitation/create`.
+
+`openai/elicitation/create` is a superset of `elicitation/create`.
+
 ### Capability Advertisement
 
 MCP Host `initialize` request (MCP `2025-11-25`):
@@ -1435,21 +1477,147 @@ MCP Host `initialize` request (MCP `2025-11-25`):
 
 ### Behavior Details
 
-- On connections that negotiate `2026-07-28` or later, MCP Servers SHOULD use [multi-round-trip elicitation](#multi-round-trip-elicitation).
-- On connections that negotiate an earlier protocol version, MCP Servers MUST use `openai/elicitation/create`.
-- `openai/elicitation/create` is a superset of `elicitation/create`.
+- On Web, hosted MCP App forms support only explicit resource choices. Conversation forms don’t support folder selection.
+- On iOS and Android, device-connected Codex Remote supports only basic and legacy forms.
 - Forms containing unsupported input types are reported as unsupported. They are not partially displayed.
+
+### Field Groups
+
+Use groups to break down longer forms into distinct steps.
+
+![The first of two form steps with the Codex Micro assembly and dial selected as references](resources/form-steps.png)
+
+MCP Servers MAY add a non-empty `x-openai-groups` array to the requested schema. Each group’s `properties` MUST be a non-empty array of property names from that schema, in display order. Property names MUST be unique across all groups.
+
+If `x-openai-accept-options-property` is provided, groups MUST NOT include the property it names.
+
+#### Behavior Details
+
+- Each group appears as a separate step, in array order. Properties not assigned to a group appear together in a final step.
+- Without groups, all inputs appear together.
+- Invalid groups cause the form to be rejected.
+
+#### Examples
+
+Split a form into steps:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "firstName": { "type": "string", "title": "First name" },
+    "lastName": { "type": "string", "title": "Last name" },
+    "delivery": { "type": "string", "title": "Delivery instructions" }
+  },
+  "required": ["firstName", "lastName"],
+  "x-openai-groups": [
+    { "properties": ["firstName", "lastName"] },
+    { "properties": ["delivery"] }
+  ]
+}
+```
+
+### Accept Options
+
+Use `x-openai-accept-options-property` to offer variants of the form’s submission action, such as **Allow once** or **Always allow**. Use a single option in a required property to customize the submission button.
+
+MCP Servers MAY add `x-openai-accept-options-property` to the requested schema. The referenced property MUST use MCP’s [SingleSelectEnumSchema](https://modelcontextprotocol.io/specification/2026-07-28/schema#singleselectenumschema) with at least one option.
+
+#### Behavior Details
+
+- The property named by `x-openai-accept-options-property` does not appear as a regular form input. Its options appear as accept actions.
+- If the property is required, its options replace the primary Accept button. Otherwise, the options appear as additional accept actions, separate from the primary Accept button.
+- If `x-openai-accept-options-property` does not reference a single-select property with at least one option, the form is rejected.
+
+#### Examples
+
+Example: add a submit action to a part picker.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "part": {
+      "type": "string",
+      "title": "CAD part",
+      "oneOf": [
+        { "const": "part_joystick", "title": "Codex Micro joystick cap" }
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "oneOf": [{ "const": "solid", "title": "Open part" }]
+    }
+  },
+  "required": ["part", "mode"],
+  "x-openai-accept-options-property": "mode"
+}
+```
+
+Open part:
+
+```json
+{
+  "action": "accept",
+  "content": {
+    "part": "part_joystick",
+    "mode": "solid"
+  }
+}
+```
+
+Offer multiple ways to open the part:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "part": {
+      "type": "string",
+      "title": "CAD part",
+      "oneOf": [
+        { "const": "part_joystick", "title": "Codex Micro joystick cap" }
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "title": "View mode",
+      "oneOf": [
+        { "const": "solid", "title": "Open part" },
+        { "const": "wireframe", "title": "Open in wireframe" },
+        { "const": "edges", "title": "Open with edges" }
+      ]
+    }
+  },
+  "required": ["part", "mode"],
+  "x-openai-accept-options-property": "mode"
+}
+```
+
+Open in wireframe:
+
+```json
+{
+  "action": "accept",
+  "content": {
+    "part": "part_joystick",
+    "mode": "wireframe"
+  }
+}
+```
 
 ### Multi-Round-Trip Elicitation
 
 This section extends [multi-round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) for form elicitation.
 
+MCP Servers MUST require both `elicitation.form: {}` and `extensions["openai/elicitation"].form: {}` in the request's client capabilities.
+
+MCP Servers MUST specify `{ "type": "object", "properties": {} }` as the `requestedSchema` in `elicitation/create` `inputRequests`.
+
+MCP Servers MUST put the `requestedSchema` in `_meta["openai/elicitation"]["requestedSchema"]`.
+
 #### Behavior Details
 
-- MCP Servers MUST require both `elicitation.form: {}` and `extensions["openai/elicitation"].form: {}` in the request's client capabilities.
-- MCP Servers MUST specify an empty object `requestedSchema` in `elicitation/create` `inputRequests`:
-  - `requestedSchema`: `{ "type": "object", "properties": {} }`.
-- MCP Servers MUST put the `requestedSchema` in `_meta["openai/elicitation"]["requestedSchema"]`:
 - Missing or unsupported schemas will be reported as unsupported without displaying the empty core form.
 
 #### Examples
@@ -1549,38 +1717,42 @@ Servers that require exact numeric text, such as large integers or high-precisio
 
 ### Extended String Schema
 
-Servers MAY add `pattern` to MCP's [StringSchema](https://modelcontextprotocol.io/specification/2025-11-25/schema#stringschema).
+Require text to match a pattern.
+
+Servers MAY add a `pattern` string to MCP's [StringSchema](https://modelcontextprotocol.io/specification/2026-07-28/schema#stringschema).
 
 #### Examples
 
-Request:
+`requestedSchema`:
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "openai/elicitation/create",
-  "params": {
-    "mode": "form",
-    "message": "Choose a CAD part to inspect",
-    "requestedSchema": {
-      "type": "object",
-      "properties": {
-        "part": {
-          "type": "string",
-          "title": "Reference file",
-          "format": "uri",
-          "pattern": "^(cad|file):"
-        }
-      }
+  "type": "object",
+  "properties": {
+    "part": {
+      "type": "string",
+      "title": "Reference file",
+      "format": "uri",
+      "pattern": "^(cad|file):"
     }
   }
 }
 ```
 
+### Schema Definitions
+
+`MCP.*` refers to types in MCP's [elicitation schemas](https://modelcontextprotocol.io/specification/2026-07-28/schema).
+
+```ts
+type TitledSelectEnumSchema =
+  MCP.TitledSingleSelectEnumSchema | MCP.TitledMultiSelectEnumSchema;
+```
+
 ### Option Descriptions
 
-Titled `const` options support an optional `description`.
+Add supporting text to individual options.
+
+MCP Servers MAY add `description` to options in [TitledSelectEnumSchema](#schema-definitions).
 
 #### Examples
 
@@ -1605,48 +1777,40 @@ Thumbnails allow you to specify an image as the user-visible choice instead of j
 
 ![Select with thumbnails](resources/14-form-select-thumbnails.png)
 
+MCP Servers MAY add `x-openai-thumbnail`, using MCP's [Icon](https://modelcontextprotocol.io/specification/2026-07-28/schema#icon) type, to options in [TitledSelectEnumSchema](#schema-definitions).
+
+Servers MUST use an HTTPS URL or base64-encoded image data URI for `src`.
+
 #### Behavior Details
 
-- Titled `const` options support an optional `x-openai-thumbnail: MCP.Icon`.
-- Servers MUST use an HTTPS URL or base64-encoded image data URI for `src`.
-- Thumbnails use MCP's [Icon](https://modelcontextprotocol.io/specification/2026-07-28/schema#icon) type.
 - If ANY items for a given property have a thumbnail, ALL items for that property will be rendered with an image UI.
   - Items without a thumbnail will render a fallback image.
 
 #### Examples
 
-Request:
+`requestedSchema`:
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "openai/elicitation/create",
-  "params": {
-    "mode": "form",
-    "message": "Choose a CAD part to inspect",
-    "requestedSchema": {
-      "type": "object",
-      "properties": {
-        "part": {
-          "type": "string",
-          "title": "Part",
-          "oneOf": [
-            {
-              "const": "hex-bolt",
-              "title": "M6 hex bolt",
-              "x-openai-thumbnail": {
-                "src": "https://example.com/hex-bolt.png"
-              }
-            },
-            {
-              "const": "washer",
-              "title": "M6 washer",
-              "x-openai-thumbnail": { "src": "https://example.com/washer.png" }
-            }
-          ]
+  "type": "object",
+  "properties": {
+    "part": {
+      "type": "string",
+      "title": "Part",
+      "oneOf": [
+        {
+          "const": "hex-bolt",
+          "title": "M6 hex bolt",
+          "x-openai-thumbnail": {
+            "src": "https://example.com/hex-bolt.png"
+          }
+        },
+        {
+          "const": "washer",
+          "title": "M6 washer",
+          "x-openai-thumbnail": { "src": "https://example.com/washer.png" }
         }
-      }
+      ]
     }
   }
 }
@@ -1658,9 +1822,7 @@ Suggested values let users choose from predefined options or enter free-form tex
 
 ![Suggested values and a custom entry in the Bits & Bolts review form](resources/15-form-suggested-values.png)
 
-#### Behavior Details
-
-- MCP Servers MAY add `x-openai-suggestions` to a string field or an array's string `items` schema. Each suggestion uses the same titled `const` option format as [option descriptions](#option-descriptions).
+MCP Servers MAY add `x-openai-suggestions` to a string field or an array's string `items` schema. Each suggestion uses the option format from [titled select enums](#schema-definitions), with optional [descriptions](#option-descriptions) and [thumbnails](#thumbnails-1).
 
 #### Examples
 
@@ -1709,191 +1871,160 @@ Elicitation result with suggested and entered values:
 
 ### Resource Selection
 
-Resource selection supports supplied resources, user-added files or directories, or both.
+Resource selection supports supplied resources, user-added files or directories, or both, subject to [platform limits](#openai-form-elicitation).
 
 ![Resource picker](resources/13-form-resource-picker.png)
 
+Set `x-openai-input` to a `ResourceInput` on a URI string field or a `MultiSelectResourceInput` on an array of URI strings.
+
+Resource options may include a thumbnail (`_meta["openai/thumbnail"]: MCP.Icon`), a preview (`_meta["openai/preview"]: { target: PreviewTarget }`), or both.
+
 #### Behavior Details
 
-- On Web:
-  - Directory selection is unsupported.
-  - Forms requested through MCP Apps support only explicit resource selection without user uploads.
-- Servers declare resource inputs by adding an `x-openai-input` to a `string` (single-select) or `array` (multi-select) form field.
-- Single-select fields submit a URI string.
-- Multi-select fields submit an array of URI strings.
-- Implicit selection always allows user uploads. When `userOptions` is omitted, it defaults to `{ kind: "file" }` with no file-type restrictions. Explicit selection shows no upload input when `userOptions` is omitted.
-- Resource options may include a thumbnail (`_meta["openai/thumbnail"]: MCP.Icon`), a preview (`_meta["openai/preview"]: { target: PreviewTarget }`), or both.
+- Implicit selection defaults to `userOptions: { kind: "file" }` with no file-type restrictions. Explicit selection offers only the supplied choices unless `userOptions` is present.
 
-##### Explicit vs Implicit Selection
+#### Explicit vs Implicit Selection
 
 | Mode         | Behavior                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `"explicit"` | Items are chosen by selecting or deselecting them.                                                                        |
 | `"implicit"` | Items are chosen by adding or removing them. All items that remain when the form is submitted are included in the result. |
 
-- Selection modes apply only to multi-select (`type: array`) fields.
-- Servers MUST NOT specify selection mode for single-selection fields.
-- Servers MUST use only URIs from `options` for resource selection defaults.
-- Servers MUST NOT specify `default` with `"implicit"` selection.
+Servers MUST use only URIs from `options` for resource selection defaults. Servers MUST NOT specify `default` with `"implicit"` selection.
 
 #### Schema
 
+Resource options use MCP's [Resource](https://modelcontextprotocol.io/specification/2026-07-28/schema#resource).
+
 ```ts
-/** x-openai-input */
 interface ResourceInput {
   type: "resource";
-  /** Multi-select only. Defaults to "explicit". */
-  selection?: "explicit" | "implicit";
-  /** Server-provided entries. May be empty. */
+  // Server-provided entries. May be empty.
   options: MCP.Resource[];
-  /** Configures user-added resources. */
+  // Configures user-added resources.
   userOptions?: UserResourceOptions;
 }
 
+interface MultiSelectResourceInput extends ResourceInput {
+  // Defaults to "explicit".
+  selection?: "explicit" | "implicit";
+}
+
 interface UserResourceOptions {
-  /** Defaults to "file". */
+  // Defaults to "file".
   kind?: "file" | "directory";
-  /**
-   * Allowed filename extensions or MIME types, including MIME wildcards.
-   * https://html.spec.whatwg.org/multipage/input.html#attr-input-accept
-   */
+  // Filename extensions or MIME types, including MIME wildcards.
+  // https://html.spec.whatwg.org/multipage/input.html#attr-input-accept
   accept?: string[];
 }
 ```
 
 #### Examples
 
-Request (single selection):
+`requestedSchema` (single selection):
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "openai/elicitation/create",
-  "params": {
-    "mode": "form",
-    "message": "Choose a CAD part to inspect",
-    "requestedSchema": {
-      "type": "object",
-      "properties": {
-        "part": {
-          "type": "string",
-          "title": "Reference file",
-          "format": "uri",
-          "x-openai-input": {
-            "type": "resource",
-            "options": [
-              {
-                "uri": "cad://parts/hex-bolt",
-                "name": "hex-bolt",
-                "title": "M6 hex bolt",
-                "_meta": {
-                  "openai/thumbnail": {
-                    "src": "https://example.com/hex-bolt.png"
-                  },
-                  "openai/preview": {
-                    "target": {
-                      "type": "mcp_app_tool",
-                      "name": "cad.open",
-                      "arguments": {
-                        "file": {
-                          "name": "hex-bolt.stl",
-                          "resourceUri": "cad://parts/hex-bolt"
-                        }
-                      }
+  "type": "object",
+  "properties": {
+    "part": {
+      "type": "string",
+      "title": "Reference file",
+      "format": "uri",
+      "x-openai-input": {
+        "type": "resource",
+        "options": [
+          {
+            "uri": "cad://parts/hex-bolt",
+            "name": "hex-bolt",
+            "title": "M6 hex bolt",
+            "_meta": {
+              "openai/thumbnail": {
+                "src": "https://example.com/hex-bolt.png"
+              },
+              "openai/preview": {
+                "target": {
+                  "type": "mcp_app_tool",
+                  "name": "cad.open",
+                  "arguments": {
+                    "file": {
+                      "name": "hex-bolt.stl",
+                      "resourceUri": "cad://parts/hex-bolt"
                     }
                   }
                 }
-              },
-              {
-                "uri": "cad://parts/washer",
-                "name": "washer",
-                "title": "M6 washer"
               }
-            ],
-            "userOptions": { "kind": "file", "accept": [".stl", ".step"] }
+            }
           },
-          "default": "cad://parts/hex-bolt"
-        }
-      }
-    }
-  }
-}
-```
-
-Request (explicit selection):
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "openai/elicitation/create",
-  "params": {
-    "mode": "form",
-    "message": "Choose CAD parts to inspect",
-    "requestedSchema": {
-      "type": "object",
-      "properties": {
-        "parts": {
-          "type": "array",
-          "items": { "type": "string", "format": "uri" },
-          "x-openai-input": {
-            "type": "resource",
-            "selection": "explicit",
-            "options": [
-              {
-                "uri": "cad://parts/hex-bolt",
-                "name": "hex-bolt",
-                "title": "M6 hex bolt"
-              },
-              {
-                "uri": "cad://parts/washer",
-                "name": "washer",
-                "title": "M6 washer"
-              }
-            ]
-          },
-          "default": ["cad://parts/hex-bolt"]
-        }
-      }
-    }
-  }
-}
-```
-
-Request (implicit selection):
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "openai/elicitation/create",
-  "params": {
-    "mode": "form",
-    "message": "Choose CAD parts to inspect",
-    "requestedSchema": {
-      "type": "object",
-      "properties": {
-        "parts": {
-          "type": "array",
-          "items": { "type": "string", "format": "uri" },
-          "x-openai-input": {
-            "type": "resource",
-            "selection": "implicit",
-            "options": [
-              {
-                "uri": "cad://parts/hex-bolt",
-                "name": "hex-bolt",
-                "title": "M6 hex bolt"
-              },
-              {
-                "uri": "cad://parts/washer",
-                "name": "washer",
-                "title": "M6 washer"
-              }
-            ]
+          {
+            "uri": "cad://parts/washer",
+            "name": "washer",
+            "title": "M6 washer"
           }
-        }
+        ],
+        "userOptions": { "kind": "file", "accept": [".stl", ".step"] }
+      },
+      "default": "cad://parts/hex-bolt"
+    }
+  }
+}
+```
+
+`requestedSchema` (explicit selection):
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "parts": {
+      "type": "array",
+      "items": { "type": "string", "format": "uri" },
+      "x-openai-input": {
+        "type": "resource",
+        "selection": "explicit",
+        "options": [
+          {
+            "uri": "cad://parts/hex-bolt",
+            "name": "hex-bolt",
+            "title": "M6 hex bolt"
+          },
+          {
+            "uri": "cad://parts/washer",
+            "name": "washer",
+            "title": "M6 washer"
+          }
+        ]
+      },
+      "default": ["cad://parts/hex-bolt"]
+    }
+  }
+}
+```
+
+`requestedSchema` (implicit selection):
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "parts": {
+      "type": "array",
+      "items": { "type": "string", "format": "uri" },
+      "x-openai-input": {
+        "type": "resource",
+        "selection": "implicit",
+        "options": [
+          {
+            "uri": "cad://parts/hex-bolt",
+            "name": "hex-bolt",
+            "title": "M6 hex bolt"
+          },
+          {
+            "uri": "cad://parts/washer",
+            "name": "washer",
+            "title": "M6 washer"
+          }
+        ]
       }
     }
   }
@@ -1904,9 +2035,7 @@ Request (implicit selection):
 
 Previews open expanded details for resource options.
 
-##### Behavior Details
-
-- MCP Servers MAY add `_meta["openai/preview"]: { target: PreviewTarget }` to resource options, with or without a thumbnail.
+MCP Servers MAY add `_meta["openai/preview"]: { target: PreviewTarget }` to resource options.
 
 ##### Schema
 

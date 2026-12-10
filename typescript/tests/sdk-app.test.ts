@@ -5,7 +5,10 @@ import { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { JSONRPCRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { OpenAIExtensions } from "../src/app/index.js";
+import {
+  OpenAIExtensions,
+  OpenAIMessageOptionsSchema,
+} from "../src/app/index.js";
 
 const features = Object.fromEntries(
   [
@@ -210,10 +213,11 @@ test("resource writes preserve outcomes and reject malformed replies and host er
     });
   }
   h.reply({ outcome: "saved", etag: "v4" });
-  assert.deepEqual(
-    await resources.write("file:///drawing.stl", { blob: "Y2Fk" }),
-    { outcome: "saved", etag: "v4" },
-  );
+  const source = { uri: "file:///source.stl", blob: "Y2Fk" };
+  assert.deepEqual(await resources.write("file:///drawing.stl", source), {
+    outcome: "saved",
+    etag: "v4",
+  });
   assert.deepEqual(h.requests.at(-1)?.params, {
     uri: "file:///drawing.stl",
     blob: "Y2Fk",
@@ -267,6 +271,11 @@ test("resource subscriptions deliver updates only to current listeners", async (
   assert.deepEqual(h.requests.at(-1)?.params, params);
 });
 
+test("message option schemas remain composable", () => {
+  const target = OpenAIMessageOptionsSchema.pick({ target: true });
+  assert.deepEqual(target.parse({ target: "new" }), { target: "new" });
+});
+
 test("messages, model context, and file opening serialize their extension payloads", async (t) => {
   const h = await host(t);
   const params = {
@@ -303,6 +312,16 @@ test("messages, model context, and file opening serialize their extension payloa
   assert.throws(() => h.extensions.files!.open(""));
   h.fail(new Error("Host declined"));
   await assert.rejects(h.extensions.message!.send(params), /Host declined/);
+});
+
+test("fullscreen apps can distinguish missing, overlapping and clear host bounds", async (t) => {
+  const h = await host(t);
+  assert.equal(h.extensions.occludingRects, undefined);
+  const rect = { x: 120, y: 520, width: 640, height: 96 };
+  await h.context({ "openai/occludingRects": [rect] });
+  assert.deepEqual(h.extensions.occludingRects, [rect]);
+  await h.context({ "openai/occludingRects": [] });
+  assert.deepEqual(h.extensions.occludingRects, []);
 });
 
 test("host context notifications preserve clearing and normalize older deep links", async (t) => {

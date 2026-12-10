@@ -34,6 +34,12 @@ const displayModeSchema = z.enum(["inline", "fullscreen", "pip"]);
 export const OpenAIUiResourceMetadataSchema = z.strictObject({
   availableDisplayModes: z.array(displayModeSchema).optional(),
   preferredDisplayMode: displayModeSchema.optional(),
+  permissions: z
+    .strictObject({
+      localNetwork: z.strictObject({}).optional(),
+      loopbackNetwork: z.strictObject({}).optional(),
+    })
+    .optional(),
 });
 
 /** One Codex launch affordance layered onto an MCP App tool. */

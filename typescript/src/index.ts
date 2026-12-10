@@ -33,6 +33,7 @@ export {
   type OpenAIFileFormField,
 } from "./shared/forms/file-picker.js";
 export {
+  OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY,
   createOpenAIFormContentSchema,
   OpenAIFormFieldSchema,
   OpenAIFormResultSchema,

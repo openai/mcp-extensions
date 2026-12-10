@@ -1,7 +1,7 @@
 """OpenAI-specific extensions for MCP Python servers."""
 
 from openai_mcp_extensions.extensions import OpenAIExtensions
-from openai_mcp_extensions.form import OPENAI_ELICITATION_METHOD
+from openai_mcp_extensions.form import OPENAI_ELICITATION_METHOD, accept_options_field
 from openai_mcp_extensions.mentions import (
     OPENAI_MENTIONS_CAPABILITY_KEY,
     OpenAIMentionItem,
@@ -82,5 +82,6 @@ __all__ = [
     "OpenAIUiQuickActionToolTarget",
     "OpenAIUiResourceMetadata",
     "OpenAIUiToolMetadata",
+    "accept_options_field",
     "get_resource_path",
 ]

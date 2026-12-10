@@ -11,11 +11,13 @@ from openai_mcp_extensions.form._resource_picker import (
     file_input,  # pyright: ignore[reportDeprecated]
     resource_input,
 )
+from openai_mcp_extensions.form._schema import accept_options_field
 
 __all__ = [
     "OPENAI_ELICITATION_METHOD",
     "FileUserOptions",
     "UserResourceOptions",
+    "accept_options_field",
     "elicit_form",
     "request_form_input",
     "file_input",

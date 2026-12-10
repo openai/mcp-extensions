@@ -280,19 +280,55 @@ class FormField(_StringConstraints):
 FieldT = TypeVar("FieldT", bound=FormModel)
 
 
+class _FormGroup(FormModel):
+    properties: list[str] = Field(min_length=1)
+
+
 class FormSchema(FormModel, Generic[FieldT]):
     schema_uri: str | None = Field(default=None, alias="$schema")
     type: Literal["object"]
     title: str | None = None
     description: str | None = None
     properties: dict[str, FieldT]
+    accept_options_property: str | None = Field(
+        default=None,
+        alias="x-openai-accept-options-property",
+        exclude_if=lambda value: value is None,
+    )
+    groups: list[_FormGroup] | None = Field(
+        default=None, alias="x-openai-groups", min_length=1, exclude_if=lambda value: value is None
+    )
     required: list[str] = Field(default_factory=list)
     additional_properties: Literal[False] | None = Field(default=None, alias="additionalProperties")
 
     @model_validator(mode="after")
     def validate_fields(self) -> FormSchema[FieldT]:
+        if "groups" in self.model_fields_set and self.groups is None:
+            raise ValueError("Groups must be omitted instead of null")
+        if self.groups is not None:
+            inputs = set(self.properties) - {self.accept_options_property}
+            grouped = [name for group in self.groups for name in group.properties]
+            if len(grouped) != len(set(grouped)) or not set(grouped).issubset(inputs):
+                raise ValueError("Groups must list unique input properties")
         if not set(self.required).issubset(self.properties):
             raise ValueError("Form requires an unknown field")
+        if "accept_options_property" not in self.model_fields_set:
+            return self
+        action = self.accept_options_property
+        field = self.properties.get(action) if action is not None else None
+        if (
+            not isinstance(field, FormField)
+            or field.type != "string"
+            or not (field.one_of or field.enum)
+        ):
+            raise ValueError(
+                "Accept options must reference a single-select property with at least one option"
+            )
+        if field.enum and len(set(field.enum)) != len(field.enum):
+            raise ValueError("Submit actions must have unique values")
+        values = field.enum or [option.const for option in field.one_of or ()]
+        if action not in self.required and "" in values:
+            raise ValueError("Optional submit actions cannot use an empty value")
         return self
 
     def validate_submission_fields(self, submitted: Collection[str]) -> None:
@@ -381,7 +417,9 @@ def validate_form_selections(schema: FormSchema[FormField], content: Mapping[str
     """Check resource and choice constraints before the server's typed model validation."""
     validate_file_selections(schema, content)
     for name, field in schema.properties.items():
-        if field.options and name in content and not _valid_value(field, content[name]):
+        if not field.options and name != schema.accept_options_property:
+            continue
+        if name in content and not _valid_value(field, content[name]):
             raise ValueError(f"Invalid selection for {name!r}")
 
 

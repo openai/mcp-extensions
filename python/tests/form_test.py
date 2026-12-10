@@ -36,7 +36,7 @@ def test_schema_preserves_aliases_patterns_and_optional_defaults() -> None:
         count: int = 2
         note: str | None = None
 
-    form = render_form_schema(Form)
+    form, _ = render_form_schema(Form)
     assert form["required"] == ["displayName", "choice"]
     assert form["properties"]["displayName"]["pattern"] == "^[A-Z]+$"
     assert form["properties"]["choice"]["enum"] == ["summary"]
@@ -105,7 +105,7 @@ async def test_elicitation_keeps_pydantic_coercion_defaults_and_custom_validatio
     assert result.data.enabled is True
     request = context.session.send_request.call_args.args[0]
     assert request.method == "openai/elicitation/create"
-    assert request.params.requested_schema == render_form_schema(Form)
+    assert request.params.requested_schema == render_form_schema(Form)[0]
 
 
 @pytest.mark.anyio
@@ -133,7 +133,7 @@ async def test_file_selection_checks_raw_uri_before_pydantic_validators(selected
         def strip_trailing_slash(cls, value: str) -> str:
             return value.rstrip("/")
 
-    form = render_form_schema(Form)
+    form, _ = render_form_schema(Form)
     assert (
         form["properties"]["report"]["x-openai-input"]["options"][0]["uri"] == "https://example.com"
     )
@@ -214,6 +214,7 @@ def test_sdk_keeps_file_and_option_preview_metadata() -> None:
             }
         )
 
-    fields = render_form_schema(Form)["properties"]
+    form, _ = render_form_schema(Form)
+    fields = form["properties"]
     assert fields["choice"]["oneOf"][0]["x-openai-preview"] == preview
     assert fields["report"]["x-openai-input"]["options"][0]["icons"] == [preview]

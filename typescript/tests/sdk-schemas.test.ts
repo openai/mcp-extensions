@@ -1,10 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  OpenAIUiToolMetadataSchema,
   OpenAIFormSchema,
   createOpenAIFormContentSchema,
   getResourcePath,
 } from "../src/index.js";
+import { requestedFormSchema } from "../src/shared/forms/schema.js";
+
+test("completed forms check required fields and submit actions", () => {
+  const form = {
+    type: "object",
+    properties: { mode: { type: "string", enum: ["once", "always"] } },
+    "x-openai-accept-options-property": "mode",
+  };
+  assert.deepEqual(requestedFormSchema.parse(form), form);
+  assert.equal(
+    requestedFormSchema.safeParse({ ...form, required: ["typo"] }).success,
+    false,
+  );
+  for (const options of [
+    { enum: ["once", "once"] },
+    { enum: [""] },
+    {
+      oneOf: [
+        { const: "once", title: "A" },
+        { const: "once", title: "B" },
+      ],
+    },
+  ]) {
+    const properties = { mode: { type: "string", ...options } };
+    assert.equal(
+      requestedFormSchema.safeParse({ ...form, properties }).success,
+      false,
+    );
+  }
+});
+
+test("global entrypoints preserve quick actions", () => {
+  const entry = {
+    type: "global",
+    quickAction: {
+      title: "Choose a part",
+      icons: [{ src: "https://example.com/part.svg" }],
+      target: { type: "tool", name: "cad.pickFile" },
+    },
+  };
+  const metadata = { entrypoints: [entry] };
+  assert.deepEqual(OpenAIUiToolMetadataSchema.parse(metadata), metadata);
+});
 
 test("resource context tolerates unrelated metadata and rejects malformed paths", () => {
   assert.equal(getResourcePath(undefined), undefined);
