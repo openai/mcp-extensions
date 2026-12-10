@@ -206,6 +206,13 @@ class OpenAISettings(LegacyCapabilityExtension, Generic[ValuesT]):
                 decorate = field_validator(
                     *info.fields, mode="after", check_fields=info.check_fields
                 )
+            elif info.mode == "wrap":
+                decorate = field_validator(
+                    *info.fields,
+                    mode="wrap",
+                    check_fields=info.check_fields,
+                    json_schema_input_type=info.json_schema_input_type,
+                )
             else:
                 decorate = field_validator(
                     *info.fields,

@@ -18,7 +18,8 @@ def accept_options_field(**labels: str) -> Any:
     """Label a string Literal field's choices as submit buttons on an OpenAI form."""
     if not labels or any(not label.strip() for label in labels.values()):
         raise ValueError("Provide a nonempty label for each submit action")
-    return Field(json_schema_extra={_ACTION_LABELS: labels})
+    extra: JsonSchemaValue = {_ACTION_LABELS: labels}
+    return Field(json_schema_extra=extra)
 
 
 class _FormJsonSchema(GenerateJsonSchema):
