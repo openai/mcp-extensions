@@ -157,7 +157,7 @@ export function createResources(app: App): OpenAIResources {
   return {
     addUpdateHandler: (handler) => {
       if (!hasUpdateHandler) {
-        app.setNotificationHandler(
+        protocol.setNotificationHandler(
           ResourceUpdatedNotificationSchema,
           async (notification) => {
             await Promise.all(

@@ -6,7 +6,10 @@ import type {
   Result,
 } from "@modelcontextprotocol/sdk/types.js";
 
-// App narrows request methods to the standard MCP Apps protocol.
+// App narrows methods to the standard MCP Apps protocol.
 export function appProtocol<T extends Request = Request>(app: App) {
-  return app as unknown as Pick<Protocol<T, Notification, Result>, "request">;
+  return app as unknown as Pick<
+    Protocol<T, Notification, Result>,
+    "request" | "setNotificationHandler"
+  >;
 }
