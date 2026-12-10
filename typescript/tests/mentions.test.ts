@@ -25,7 +25,9 @@ test("mention capabilities coexist with settings and retain legacy discovery", a
   });
   extensions.mentions.setHandler(
     ({ query }) => ({
-      items: [{ type: "resource_link", uri: `resource://${query}`, name: query }],
+      items: [
+        { type: "resource_link", uri: `resource://${query}`, name: query },
+      ],
     }),
     { searchHint: "parts" },
   );

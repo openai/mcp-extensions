@@ -291,7 +291,9 @@ class FormSchema(FormModel, Generic[FieldT]):
     description: str | None = None
     properties: dict[str, FieldT]
     accept_options_property: str | None = Field(
-        default=None, alias="x-openai-accept-options-property", exclude_if=lambda value: value is None
+        default=None,
+        alias="x-openai-accept-options-property",
+        exclude_if=lambda value: value is None,
     )
     groups: list[_FormGroup] | None = Field(
         default=None, alias="x-openai-groups", min_length=1, exclude_if=lambda value: value is None

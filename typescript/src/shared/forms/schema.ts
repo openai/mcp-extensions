@@ -2,10 +2,7 @@ import { Validator } from "@cfworker/json-schema";
 import { z } from "zod";
 
 import { standardFieldSchemas } from "./fields.js";
-import {
-  OpenAIFileFormFieldSchema,
-  usesOnlyOptions,
-} from "./file-picker.js";
+import { OpenAIFileFormFieldSchema, usesOnlyOptions } from "./file-picker.js";
 
 /** Property whose choices are rendered as form accept actions. */
 export const OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY =
@@ -30,51 +27,55 @@ export const OpenAIFormSchema = z.object({
 });
 
 /** Validates the completed form, including group and submit-action references. */
-export const requestedFormSchema = OpenAIFormSchema.superRefine((form, context) => {
-  function issue(path: (string | number)[], message: string) {
-    context.addIssue({ code: "custom", path, message });
-  }
+export const requestedFormSchema = OpenAIFormSchema.superRefine(
+  (form, context) => {
+    function issue(path: (string | number)[], message: string) {
+      context.addIssue({ code: "custom", path, message });
+    }
 
-  form.required?.forEach((key, index) => {
-    if (!Object.hasOwn(form.properties, key)) {
-      issue(["required", index], `Unknown required field: ${key}`);
+    form.required?.forEach((key, index) => {
+      if (!Object.hasOwn(form.properties, key)) {
+        issue(["required", index], `Unknown required field: ${key}`);
+      }
+    });
+    const name = form[OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY];
+    const groups = form["x-openai-groups"];
+    if (groups) {
+      const grouped = groups.flatMap((group) => group.properties);
+      if (
+        new Set(grouped).size !== grouped.length ||
+        grouped.some(
+          (key) => key === name || !Object.hasOwn(form.properties, key),
+        )
+      ) {
+        issue(["x-openai-groups"], "Groups must list unique input properties");
+      }
     }
-  });
-  const name = form[OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY];
-  const groups = form["x-openai-groups"];
-  if (groups) {
-    const grouped = groups.flatMap((group) => group.properties);
-    if (
-      new Set(grouped).size !== grouped.length ||
-      grouped.some((key) => key === name || !Object.hasOwn(form.properties, key))
-    ) {
-      issue(["x-openai-groups"], "Groups must list unique input properties");
+    if (name == null) return;
+    const field = Object.hasOwn(form.properties, name)
+      ? form.properties[name]
+      : undefined;
+    let values: string[] | undefined;
+    if (field?.type === "string") {
+      if ("oneOf" in field && field.oneOf)
+        values = field.oneOf.map((option) => option.const);
+      else if ("enum" in field) values = field.enum;
     }
-  }
-  if (name == null) return;
-  const field = Object.hasOwn(form.properties, name)
-    ? form.properties[name]
-    : undefined;
-  let values: string[] | undefined;
-  if (field?.type === "string") {
-    if ("oneOf" in field && field.oneOf)
-      values = field.oneOf.map((option) => option.const);
-    else if ("enum" in field) values = field.enum;
-  }
-  if (!values?.length) {
-    issue(
-      [OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY],
-      "Accept options must reference a single-select property with at least one option",
-    );
-  } else if (new Set(values).size !== values.length) {
-    issue(["properties", name], "Submit actions must have unique values");
-  } else if (!form.required?.includes(name) && values.includes("")) {
-    issue(
-      ["properties", name],
-      "Optional submit actions cannot use an empty value",
-    );
-  }
-});
+    if (!values?.length) {
+      issue(
+        [OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY],
+        "Accept options must reference a single-select property with at least one option",
+      );
+    } else if (new Set(values).size !== values.length) {
+      issue(["properties", name], "Submit actions must have unique values");
+    } else if (!form.required?.includes(name) && values.includes("")) {
+      issue(
+        ["properties", name],
+        "Optional submit actions cannot use an empty value",
+      );
+    }
+  },
+);
 
 const FormContentSchema = createFormRecordSchema(
   z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),

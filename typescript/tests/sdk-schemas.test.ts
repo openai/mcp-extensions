@@ -22,7 +22,12 @@ test("completed forms check required fields and submit actions", () => {
   for (const options of [
     { enum: ["once", "once"] },
     { enum: [""] },
-    { oneOf: [{ const: "once", title: "A" }, { const: "once", title: "B" }] },
+    {
+      oneOf: [
+        { const: "once", title: "A" },
+        { const: "once", title: "B" },
+      ],
+    },
   ]) {
     const properties = { mode: { type: "string", ...options } };
     assert.equal(

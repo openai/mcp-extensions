@@ -214,10 +214,10 @@ test("resource writes preserve outcomes and reject malformed replies and host er
   }
   h.reply({ outcome: "saved", etag: "v4" });
   const source = { uri: "file:///source.stl", blob: "Y2Fk" };
-  assert.deepEqual(
-    await resources.write("file:///drawing.stl", source),
-    { outcome: "saved", etag: "v4" },
-  );
+  assert.deepEqual(await resources.write("file:///drawing.stl", source), {
+    outcome: "saved",
+    etag: "v4",
+  });
   assert.deepEqual(h.requests.at(-1)?.params, {
     uri: "file:///drawing.stl",
     blob: "Y2Fk",

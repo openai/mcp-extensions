@@ -56,12 +56,12 @@ Design your MCP App so the model can use it like another user, with visibility i
 
 ChatGPT supports several ways to give the model context and let it interact with your MCP App. Choose the right API for the job:
 
-| What | How | Use case | Example |
-| --- | --- | --- | --- |
-| [Explicit context](#explicit-context) | `ui/update-model-context` with `content` | Let users explicitly add context to the chat | Annotate text in the app |
-| [Background context](#background-context) | `ui/update-model-context` with `structuredContent` | Keep the model aware of background app state | Share which page the user is viewing |
-| [WebMCP app tools](#webmcp-app-tools) | Register Desktop tools with `document.modelContext` | Let the model interact with the app on the user's behalf | Navigate to a different page in the app |
-| [MCP server tools](#mcp-server-tools) | Expose tools through `tools/list` and `tools/call` | Read additional data or make changes on the server | Complete a transaction |
+| What                                      | How                                                 | Use case                                                 | Example                                 |
+| ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------- | --------------------------------------- |
+| [Explicit context](#explicit-context)     | `ui/update-model-context` with `content`            | Let users explicitly add context to the chat             | Annotate text in the app                |
+| [Background context](#background-context) | `ui/update-model-context` with `structuredContent`  | Keep the model aware of background app state             | Share which page the user is viewing    |
+| [WebMCP app tools](#webmcp-app-tools)     | Register Desktop tools with `document.modelContext` | Let the model interact with the app on the user's behalf | Navigate to a different page in the app |
+| [MCP server tools](#mcp-server-tools)     | Expose tools through `tools/list` and `tools/call`  | Read additional data or make changes on the server       | Complete a transaction                  |
 
 Each `ui/update-model-context` call replaces the previous context from that app instance. Include both the current selection and any background state the model still needs.
 
@@ -144,10 +144,10 @@ For example, refer to Bits & Bolts' [light](../plugins/bits-and-bolts/assets/ico
 
 Prioritize fast loading for global entrypoints and your MCP Apps so they feel native in ChatGPT. Displaying a global entrypoint when Desktop starts requires three pieces:
 
-| Piece                                                                                                                                                | Cached by ChatGPT? |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Sidebar menu item / icon                                                                                                                              | Yes                |
-| [UI resource (HTML)](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#ui-resource-format)                           | Yes                |
+| Piece                                                                                                                                                            | Cached by ChatGPT? |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Sidebar menu item / icon                                                                                                                                         | Yes                |
+| [UI resource (HTML)](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#ui-resource-format)                                 | Yes                |
 | [Tool result](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#2-tool-result-via-uinotificationstool-result-notification) | No                 |
 
 Persist tool results in `localStorage`, which survives Desktop restarts. Use a stale-while-revalidate pattern: render cached data as soon as the app loads, then replace it when fresh tool results arrive.

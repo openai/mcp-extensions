@@ -11,23 +11,23 @@ This spec outlines every extension and exactly how it builds on top of the exist
 
 This table covers Desktop 26.1204 and ChatGPT 1.2026.335 on iOS and Android. Web refers to hosted Work in the browser.
 
-| Feature | Desktop | Web | iOS | Android |
-| --- | --- | --- | --- | --- |
-| [Tab label](#tab-label) | Supported | Supported | Not supported | Not supported |
-| [Global entrypoint](#global-entrypoint) | Supported | Supported | Supported | Supported |
-| [Thread entrypoint](#thread-entrypoint) | Supported | Supported | Supported | Supported |
-| [File entrypoint](#file-extension-entrypoint) | Supported | Not supported | Not supported | Not supported |
-| [File resources](#resource-apis) | Supported | Not supported | Not supported | Not supported |
-| [Structured settings](#structured-settings) | [Supported*](#read-settings-tool) | [Supported*](#read-settings-tool) | Supported | Supported |
-| [Extended sandbox permissions](#extended-sandbox-permissions) | Supported | Not supported | Not supported | Not supported |
-| [Resource display modes](#display-modes) | Supported | Supported | Supported | Supported |
-| [Occluding rects](#occluding-rects) | Supported | Supported | Not supported | Not supported |
-| [Extended model context](#uiupdate-model-context-extensions) | Supported | Supported | [Supported*](#content-presentation) | [Supported*](#content-presentation) |
-| [WebMCP](#webmcp) | Supported | Not supported | Not supported | Not supported |
-| [Extended message sending](#uimessage-extensions) | Supported | Supported | [Supported*](#prompt-target-and-send-behavior) | [Supported*](#prompt-target-and-send-behavior) |
-| [File opening](#opening-local-files) | Supported | Not supported | Not supported | Not supported |
-| [Composer at-mentions](#composer-at-mentions) | Supported | Supported | [Supported*](#search-tool) | [Supported*](#search-tool) |
-| [Extended forms](#openai-form-elicitation) | Supported | [Supported*](#openai-form-elicitation) | Not supported | Not supported |
+| Feature                                                       | Desktop                           | Web                                    | iOS                                            | Android                                        |
+| ------------------------------------------------------------- | --------------------------------- | -------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| [Tab label](#tab-label)                                       | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
+| [Global entrypoint](#global-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [Thread entrypoint](#thread-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [File entrypoint](#file-extension-entrypoint)                 | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [File resources](#resource-apis)                              | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Structured settings](#structured-settings)                   | [Supported*](#read-settings-tool) | [Supported*](#read-settings-tool)      | Supported                                      | Supported                                      |
+| [Extended sandbox permissions](#extended-sandbox-permissions) | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Resource display modes](#display-modes)                      | Supported                         | Supported                              | Supported                                      | Supported                                      |
+| [Occluding rects](#occluding-rects)                           | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
+| [Extended model context](#uiupdate-model-context-extensions)  | Supported                         | Supported                              | [Supported*](#content-presentation)            | [Supported*](#content-presentation)            |
+| [WebMCP](#webmcp)                                             | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Extended message sending](#uimessage-extensions)             | Supported                         | Supported                              | [Supported*](#prompt-target-and-send-behavior) | [Supported*](#prompt-target-and-send-behavior) |
+| [File opening](#opening-local-files)                          | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
+| [Composer at-mentions](#composer-at-mentions)                 | Supported                         | Supported                              | [Supported*](#search-tool)                     | [Supported*](#search-tool)                     |
+| [Extended forms](#openai-form-elicitation)                    | Supported                         | [Supported*](#openai-form-elicitation) | Not supported                                  | Not supported                                  |
 
 ## Server Capabilities
 
@@ -1001,9 +1001,21 @@ MCP Apps MAY set `_meta["openai/group"]` to a `ModelContextGroup` object on any 
   "method": "ui/update-model-context",
   "params": {
     "content": [
-      { "type": "text", "text": "Selected: Bug keycap (1U)", "_meta": { "openai/group": { "title": "Keycaps" } } },
-      { "type": "text", "text": "Selected: OpenAI keycap (1U)", "_meta": { "openai/group": { "title": "Keycaps" } } },
-      { "type": "text", "text": "Selected: Codex Micro joystick cap", "_meta": { "openai/group": { "title": "Controls" } } }
+      {
+        "type": "text",
+        "text": "Selected: Bug keycap (1U)",
+        "_meta": { "openai/group": { "title": "Keycaps" } }
+      },
+      {
+        "type": "text",
+        "text": "Selected: OpenAI keycap (1U)",
+        "_meta": { "openai/group": { "title": "Keycaps" } }
+      },
+      {
+        "type": "text",
+        "text": "Selected: Codex Micro joystick cap",
+        "_meta": { "openai/group": { "title": "Controls" } }
+      }
     ]
   }
 }
@@ -1534,9 +1546,7 @@ Example: add a submit action to a part picker.
     },
     "mode": {
       "type": "string",
-      "oneOf": [
-        { "const": "solid", "title": "Open part" }
-      ]
+      "oneOf": [{ "const": "solid", "title": "Open part" }]
     }
   },
   "required": ["part", "mode"],
@@ -1735,8 +1745,7 @@ Servers MAY add a `pattern` string to MCP's [StringSchema](https://modelcontextp
 
 ```ts
 type TitledSelectEnumSchema =
-  | MCP.TitledSingleSelectEnumSchema
-  | MCP.TitledMultiSelectEnumSchema
+  MCP.TitledSingleSelectEnumSchema | MCP.TitledMultiSelectEnumSchema;
 ```
 
 ### Option Descriptions
@@ -1889,24 +1898,24 @@ Resource options use MCP's [Resource](https://modelcontextprotocol.io/specificat
 
 ```ts
 interface ResourceInput {
-  type: "resource"
+  type: "resource";
   // Server-provided entries. May be empty.
-  options: MCP.Resource[]
+  options: MCP.Resource[];
   // Configures user-added resources.
-  userOptions?: UserResourceOptions
+  userOptions?: UserResourceOptions;
 }
 
 interface MultiSelectResourceInput extends ResourceInput {
   // Defaults to "explicit".
-  selection?: "explicit" | "implicit"
+  selection?: "explicit" | "implicit";
 }
 
 interface UserResourceOptions {
   // Defaults to "file".
-  kind?: "file" | "directory"
+  kind?: "file" | "directory";
   // Filename extensions or MIME types, including MIME wildcards.
   // https://html.spec.whatwg.org/multipage/input.html#attr-input-accept
-  accept?: string[]
+  accept?: string[];
 }
 ```
 
