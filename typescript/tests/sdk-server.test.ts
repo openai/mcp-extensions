@@ -53,15 +53,15 @@ test("settings and mention search work through the MCP client/server boundary", 
     client.getServerCapabilities()?.experimental?.["openai/settings"],
     { readTool: "settings.read", updateTool: "settings.update" },
   );
+  assert.deepEqual(
+    client.getServerCapabilities()?.experimental?.["openai/mentions"],
+    { searchTool: "search_mentions" },
+  );
   const tools = (await client.listTools()).tools;
   assert.equal(
     tools.find((tool) => tool.name === "settings.read")?.annotations
       ?.readOnlyHint,
     true,
-  );
-  assert.deepEqual(
-    tools.find((tool) => tool.name === "search_mentions")?._meta?.ui,
-    { visibility: ["app"] },
   );
   const read = await client.callTool({ name: "settings.read", arguments: {} });
   assert.deepEqual(
