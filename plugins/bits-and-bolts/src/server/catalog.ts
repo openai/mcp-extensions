@@ -32,7 +32,7 @@ const manifestSchema = z.object({
 
 export type CadPart = z.infer<typeof persistedCadPartSchema>;
 type CadManifest = z.infer<typeof manifestSchema>;
-const bundledModelVersion = 6;
+const bundledModelVersion = 11;
 /** Only known, untouched bundled models can be replaced. */
 const legacyModelHashes = new Map(Object.entries(previousHashes));
 
@@ -97,10 +97,18 @@ export async function initializeCatalog(): Promise<Array<CadPart>> {
 
   const bundledParts = await Promise.all(
     seedParts.map(async (seed): Promise<CadPart> => {
+      const existing = manifest.parts.find((part) => part.id === seed.id);
+      if (
+        existing &&
+        manifest.bundledModelVersion >= 6 &&
+        seed.id !== "part_studio_microphone" &&
+        seed.id !== "part_micro_controller" &&
+        seed.id !== "part_waveform_display"
+      )
+        return existing;
       const bytes = await readFile(
         new URL(`../assets/models/${seed.assetPath}`, import.meta.url),
       );
-      const existing = manifest.parts.find((part) => part.id === seed.id);
       if (existing != null) {
         let existingBytes: Buffer;
         try {
@@ -130,7 +138,11 @@ export async function initializeCatalog(): Promise<Array<CadPart>> {
       await writeFile(`${storagePath}.next`, bytes);
       await rename(`${storagePath}.next`, storagePath);
       return {
-        description: `${seed.name}. Recreated in Blender from official product photos. Estimated dimensions; not fit-verified for manufacturing.`,
+        description:
+          seed.tags.includes("codex-micro") &&
+          seed.id !== "part_micro_controller"
+            ? `${seed.name}. Recreated in Blender from official product photos. Estimated dimensions; not fit-verified for manufacturing.`
+            : `${seed.name}. Reference geometry, not fit-verified for manufacturing.`,
         fileName: seed.fileName,
         format: "stl",
         id: seed.id,

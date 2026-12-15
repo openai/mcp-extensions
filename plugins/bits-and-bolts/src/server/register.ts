@@ -11,6 +11,7 @@ import {
   type OpenAIFormRequestParams,
 } from "@openai/mcp-extensions/server";
 import {
+  OpenAIDeepLinkEntrypointInputSchema,
   OpenAIFileEntrypointInputSchema,
   getResourcePath,
   type OpenAIFormResult,
@@ -20,10 +21,12 @@ import { z } from "zod/v4";
 
 import {
   cadPartMetadataSchema,
+  partLink,
   cadPreferencesSchema,
   publicCadPartSchema,
   type PublicCadPart,
 } from "../shared/contracts.js";
+import { linkedPartId, partPattern, partUrl } from "../shared/part-links.js";
 import type { CatalogStore } from "./store.js";
 
 declare const __LOCAL_FILESYSTEM__: boolean;
@@ -85,10 +88,10 @@ export function registerCadServer({
     : undefined,
 }: CadServerOptions) {
   const entrypoint = { icons, annotations: readonly };
-  const UI = "ui://bits-and-bolts/global-v35";
-  const THREAD = "ui://bits-and-bolts/thread-v35";
-  const FILE = "ui://bits-and-bolts/file-v35";
-  const WIDGET = "ui://bits-and-bolts/widget-v35";
+  const UI = "ui://bits-and-bolts/global-v39";
+  const THREAD = "ui://bits-and-bolts/thread-v39";
+  const FILE = "ui://bits-and-bolts/file-v39";
+  const WIDGET = "ui://bits-and-bolts/widget-v39";
   const ui = (entrypoints: unknown[] = [], resourceUri = WIDGET) => ({
     ui: { resourceUri },
     "openai/ui": { entrypoints },
@@ -197,13 +200,7 @@ export function registerCadServer({
   });
   createMentions(server).setHandler(
     async ({ query }) => ({
-      items: (await matching(query)).slice(0, 30).map((part) => ({
-        type: "resource_link" as const,
-        uri: part.resourceUri,
-        name: part.fileName,
-        title: part.name,
-        mimeType: "text/markdown",
-      })),
+      items: (await matching(query)).slice(0, 30).map(partLink),
     }),
     { searchHint: "parts" },
   );
@@ -215,27 +212,23 @@ export function registerCadServer({
       inputSchema: z.object({}),
       ...entrypoint,
       _meta: {
-        ...ui(
-          [
-            {
-              type: "global",
-              quickAction: {
-                title: "Choose a part",
-                icons,
-                target: {
-                  type: "tool",
-                  name: "cad.pickFile",
-                  arguments: {},
-                },
-              },
-            },
-          ],
-          UI,
-        ),
+        ...ui([{ type: "global" }], UI),
         ui: { resourceUri: UI, visibility: ["app"] },
       },
     },
     async () => view({ page: "library" }),
+  );
+  server.registerTool(
+    "cad.openLink",
+    {
+      title: "Open CAD part",
+      description: "Open a Bits & Bolts part link in the 3D viewer.",
+      inputSchema: OpenAIDeepLinkEntrypointInputSchema,
+      ...entrypoint,
+      _meta: ui([{ type: "deepLink", patterns: [partPattern] }], THREAD),
+    },
+    async ({ url }) =>
+      view({ part: await find(linkedPartId(url)), linked: true }),
   );
   server.registerTool(
     "cad.library",
@@ -280,16 +273,17 @@ export function registerCadServer({
     "cad.search",
     {
       title: "Search CAD parts",
-      description: "Find CAD parts in the library.",
+      description: "Find CAD parts and shareable links to bundled parts.",
       inputSchema: z.object({ query: z.string().default("") }),
       outputSchema: z.object({ parts: z.array(cadPartMetadataSchema) }),
       annotations: readonly,
     },
     async ({ query }) =>
       cadResult({
-        parts: (await matching(query)).map((part) =>
-          cadPartMetadataSchema.parse(part),
-        ),
+        parts: (await matching(query)).map((part) => ({
+          ...cadPartMetadataSchema.parse(part),
+          url: partUrl(part.id),
+        })),
       }),
   );
   server.registerTool(
@@ -464,6 +458,24 @@ export function registerCadServer({
       return view({ part: await find(String(form.content.part)) });
     },
   );
+  const referenceOption = (part: PublicCadPart) => ({
+    uri: part.resourceUri,
+    name: part.fileName,
+    title: part.name,
+    description: part.description,
+    _meta: {
+      ...(part.previews.isometric
+        ? { "openai/thumbnail": { src: part.previews.isometric } }
+        : {}),
+      "openai/preview": {
+        target: {
+          type: "mcp_app_tool",
+          name: "cad.view",
+          arguments: { partId: part.id },
+        },
+      },
+    },
+  });
   server.registerTool(
     "cad.pickReferences",
     {
@@ -487,25 +499,7 @@ export function registerCadServer({
         "x-openai-input": {
           type: "resource",
           ...(multiple ? { selection } : {}),
-          options: parts.map((p) => ({
-            uri: p.resourceUri,
-            name: p.fileName,
-            title: p.name,
-            description: p.description,
-            _meta: {
-              ...(p.previews.isometric
-                ? { "openai/thumbnail": { src: p.previews.isometric } }
-                : {}),
-              "openai/preview": {
-                target: {
-                  type: "resource_link",
-                  uri: p.resourceUri,
-                  name: p.fileName,
-                  mimeType: "text/markdown",
-                },
-              },
-            },
-          })),
+          options: parts.map(referenceOption),
           userOptions:
             kind === "file"
               ? { kind, accept: formats.map((format) => "." + format) }
@@ -529,78 +523,109 @@ export function registerCadServer({
     },
   );
   server.registerTool(
-    "cad.reviewForm",
+    "cad.createPart",
     {
-      title: "Review part requirements",
-      description: "Collect part review requirements for discussion in chat.",
-      inputSchema: z.object({ partId: z.string().optional() }),
+      title: "Create part",
+      description:
+        'Open a design brief only when the user explicitly asks to create a new CAD part and gives no design details, e.g. "Create a part." Skip this form if the conversation already specifies a part, purpose, reference, or constraint.',
+      inputSchema: z.object({}),
       annotations: readonly,
     },
-    async ({ partId }, context) => {
-      const part = partId == null ? null : await find(partId);
-      const form = await elicit(
-        context,
-        part ? `Review ${part.name}` : "Review a CAD reference",
-        {
-          type: "object",
-          required: ["reference", "priority", "approved", "tolerance"],
-          properties: {
-            reference: {
-              type: "string",
-              title: "Part reference",
-              format: "uri",
-              pattern: "^(mcp|cad|file):",
-              ...(part ? { default: part.resourceUri } : {}),
-            },
-            priority: {
-              type: "string",
-              title: "Priority",
-              enum: ["low", "normal", "high"],
-            },
-            purpose: {
-              type: "string",
-              title: "Purpose",
-              minLength: 1,
-              "x-openai-suggestions": [
-                { const: "prototype", title: "Prototype" },
-              ],
-            },
-            checks: {
-              type: "array",
-              title: "Checks",
-              items: {
-                type: "string",
-                minLength: 1,
-                "x-openai-suggestions": [
-                  {
-                    const: "clearance",
-                    title: "Clearance",
-                    description: "Check spacing between assembled parts.",
-                  },
-                  {
-                    const: "dimensions",
-                    title: "Dimensions",
-                    description: "Verify the overall size and tolerances.",
-                  },
-                  {
-                    const: "printability",
-                    title: "Printability",
-                    description: "Review the shape for 3D printing.",
-                  },
-                ],
-              },
-            },
-            approved: { type: "boolean", title: "Ready for review" },
-            tolerance: {
-              type: "number",
-              title: "Tolerance (mm)",
-              minimum: 0,
-              maximum: 10,
+    async (_args, context) => {
+      const parts = await store.list();
+      const form = await elicit(context, "Create part", {
+        type: "object",
+        required: ["description", "submit"],
+        "x-openai-groups": [
+          { properties: ["description", "references"] },
+          {
+            properties: [
+              "material",
+              "widthMm",
+              "depthMm",
+              "heightMm",
+              "requirements",
+            ],
+          },
+        ],
+        "x-openai-accept-options-property": "submit",
+        properties: {
+          description: {
+            type: "string",
+            title: "What do you want to design?",
+            pattern: "\\S",
+          },
+          references: {
+            type: "array",
+            title: "Reference parts",
+            items: { type: "string", format: "uri" },
+            "x-openai-input": {
+              type: "resource",
+              selection: "explicit",
+              options: parts.map(referenceOption),
             },
           },
+          material: {
+            type: "string",
+            title: "Material",
+            "x-openai-suggestions": [
+              { const: "PLA", title: "PLA", description: "Rigid prototypes" },
+              { const: "PETG", title: "PETG", description: "Durable housings" },
+              { const: "TPU", title: "TPU", description: "Flexible grips" },
+            ],
+          },
+          widthMm: {
+            type: "number",
+            title: "Maximum width (mm)",
+            minimum: 0.01,
+          },
+          depthMm: {
+            type: "number",
+            title: "Maximum depth (mm)",
+            minimum: 0.01,
+          },
+          heightMm: {
+            type: "number",
+            title: "Maximum height (mm)",
+            minimum: 0.01,
+          },
+          requirements: {
+            type: "array",
+            title: "Design requirements",
+            items: {
+              type: "string",
+              minLength: 1,
+              "x-openai-suggestions": [
+                { const: "Rounded corners", title: "Rounded corners" },
+                { const: "Snap fit", title: "Snap fit" },
+                { const: "Lightweight", title: "Lightweight" },
+              ],
+            },
+          },
+          submit: {
+            type: "string",
+            title: "Next step",
+            oneOf: [
+              { const: "design", title: "Generate design" },
+              { const: "discuss", title: "Discuss design" },
+            ],
+          },
         },
-      );
-      return "resultType" in form ? form : cadResult(form);
+      });
+      if ("resultType" in form) return form;
+      const result = cadResult(form);
+      if (form.action !== "accept") return result;
+      const { references } = form.content;
+      if (!Array.isArray(references)) return result;
+      return {
+        ...result,
+        content: [
+          ...result.content,
+          ...parts
+            .filter((part) => references.includes(part.resourceUri))
+            .map(partLink),
+        ],
+      };
     },
   );
   const readUi = async (uri: URL, surface: string) => {
@@ -632,6 +657,7 @@ export function registerCadServer({
               : {}),
             ui: {
               prefersBorder: true,
+              permissions: { clipboardWrite: {}, microphone: {} },
               csp: {
                 connectDomains: assetOrigin ? [assetOrigin] : [],
                 resourceDomains: assetOrigin ? [assetOrigin] : [],

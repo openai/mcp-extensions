@@ -1,4 +1,5 @@
 import { z } from "zod";
+import * as mini from "zod/mini";
 
 import type { OpenAISettings } from "../src/server/index.js";
 
@@ -14,7 +15,7 @@ export function checkSettingsTypes(settings: OpenAISettings) {
     ],
     fields: {
       units: { schema: z.enum(["mm", "in"]), title: "Units" },
-      showGrid: { schema: z.boolean().optional(), title: "Grid" },
+      showGrid: { schema: mini.optional(mini.boolean()), title: "Grid" },
     },
     read: () => ({ units: "mm", showGrid: true }),
     update: async (set) => {

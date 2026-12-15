@@ -10,37 +10,20 @@ uv add openai-mcp-extensions
 
 ## Quickstart
 
-This server lets users search for a welcome note when they @mention the app.
+Build the `_meta` for a tool that opens a notes app from the sidebar.
 
 ```python
-from mcp.server.mcpserver import MCPServer
-from mcp_types import ResourceLink
+from openai_mcp_extensions import OpenAIGlobalEntrypoint, OpenAIUiToolMetadata
 
-from openai_mcp_extensions import OpenAIExtensions, OpenAIMentions, OpenAIMentionSearchResult
+ui = OpenAIUiToolMetadata(entrypoints=[OpenAIGlobalEntrypoint()])
+meta = {
+    "ui": {"resourceUri": "ui://notes/app.html", "visibility": ["app"]},
+    **ui.to_meta(),
+}
 
-mentions = OpenAIMentions(search_hint="notes")
-note = ResourceLink(uri="notes://welcome", name="Welcome")
-
-
-@mentions.search
-def search_notes(params, ctx):
-    matches = params.query.casefold() in note.name.casefold()
-    return OpenAIMentionSearchResult(items=[note] if matches else [])
-
-
-server = MCPServer("Notes", **OpenAIExtensions.server_options(mentions))
-
-
-@server.resource("notes://welcome")
-def welcome() -> str:
-    return "Welcome to Notes!"
-
-
-server.run()
+print(meta)
 ```
 
-Save as `example.py` and run `uv run python example.py` from an MCP client over stdio.
-
-`server_options()` enables forms. Pass mentions, settings, or other MCP extensions to register them at the same time.
+Save as `example.py` and run `uv run python example.py`.
 
 See the [MCP Extensions specification](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md) for the full API and platform support.

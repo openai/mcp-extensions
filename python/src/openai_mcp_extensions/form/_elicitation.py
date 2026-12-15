@@ -20,6 +20,7 @@ from mcp_types import (
     Request,
     ServerRequest,
 )
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
 from openai_mcp_extensions.form._schema import action_field_name, render_form_schema
@@ -40,14 +41,19 @@ class _OpenAIFormRequest(Request[ElicitRequestFormParams, Literal["openai/elicit
     method: Literal["openai/elicitation/create"] = OPENAI_ELICITATION_METHOD
 
 
-async def elicit_form(
+async def elicit_form_legacy(
     context: Context[Any, Any],
     *,
+    mode: Literal["form"] = "form",
     message: str,
     schema: type[ElicitSchemaModelT],
 ) -> ElicitationResult[ElicitSchemaModelT]:
-    """Request a form and return the validated Pydantic model."""
+    """Request a form on connections that predate MCP 2026-07-28."""
 
+    if mode != "form":
+        raise ValueError("Unsupported OpenAI elicitation mode")
+    if context.protocol_version in MODERN_PROTOCOL_VERSIONS:
+        raise ValueError("Use request_form_input for MCP 2026-07-28 or newer")
     if not supports_openai_form(context.client_capabilities):
         raise ValueError(
             f"The MCP client does not support {OPENAI_ELICITATION_EXTENSION_ID} form requests"

@@ -1,6 +1,7 @@
+import { createMicrophone } from "./microphone.js";
+import { linkedPartId, partPattern, partUrl } from "../shared/part-links.js";
 import { createRenderer } from "./renderers/three.js";
 import { createLibrary, filterParts } from "./library.js";
-import { createPointAnnotations } from "./point-annotations.js";
 import { createExtensionsWalkthrough } from "./extensions-walkthrough.js";
 import { readLibraryCache, writeLibraryCache } from "./library-cache.js";
 import { App } from "@modelcontextprotocol/ext-apps";
@@ -13,6 +14,7 @@ import {
   type OpenAIDeepLinkHostState,
 } from "@openai/mcp-extensions/app";
 import {
+  partLink,
   partSourceResultSchema,
   previewImagesSchema,
   publicCadPartSchema,
@@ -38,6 +40,7 @@ type AppState = RenderState & {
   connected: boolean;
   subscription: string | null;
 };
+
 export function startApp() {
   const surface = document.documentElement.dataset.surface;
   const persistLibrary =
@@ -59,27 +62,17 @@ export function startApp() {
   let localFilesystem = false;
   let uploadUrl: string | undefined;
   let pluginDetailsUrl: string | undefined;
-  type ElementFor<Id extends string> = Id extends
-    "camera" | "mode" | "message-target"
+  type ElementFor<Id extends string> = Id extends "camera" | "mode"
     ? HTMLSelectElement
-    : Id extends "part-prompt"
-      ? HTMLTextAreaElement
-      : Id extends "create-part-dialog"
-        ? HTMLDialogElement
-        : Id extends "search" | "import" | "review-draft"
-          ? HTMLInputElement
-          : Id extends "part-tools" | "extensions-walkthrough"
-            ? HTMLDetailsElement
-            : Id extends "unsaved-dialog"
-              ? HTMLDialogElement
-              : Id extends
-                    | "add-library"
-                    | "save"
-                    | "new-part"
-                    | "create-part"
-                    | "cancel-create-part"
-                ? HTMLButtonElement
-                : HTMLElement;
+    : Id extends "search" | "import"
+      ? HTMLInputElement
+      : Id extends "part-tools" | "extensions-walkthrough"
+        ? HTMLDetailsElement
+        : Id extends "unsaved-dialog"
+          ? HTMLDialogElement
+          : Id extends "add-library" | "save" | "new-part"
+            ? HTMLButtonElement
+            : HTMLElement;
   const $ = <Id extends string>(id: Id) =>
     document.getElementById(id) as ElementFor<Id>;
   const state: AppState = {
@@ -116,43 +109,26 @@ export function startApp() {
     { autoResize: false },
   );
   const openai = new OpenAIExtensions(app);
+  const microphone = createMicrophone();
   let generation = 0,
     readSequence = 0,
     editSequence = 0;
   let contextTimer: ReturnType<typeof setTimeout> | undefined;
   let resizing: number | undefined;
-  let pendingDeepLink: { url?: string } | null = null;
-  let selectedParts: ContentBlock[] = [];
+  let pendingDeepLink: OpenAIDeepLinkHostState | null = null;
+  let selectedParts: PublicCadPart[] = [];
   let contextPending = false;
   let ownContextUpdateId: string | undefined;
   let pendingHostContext: OpenAIModelContextHostState | undefined;
   let submittedContext: ReturnType<typeof viewContext> | undefined;
-  let createPartPending = false;
   let contextQueued = false;
   const status = (message: string) => {
     $("status").textContent = message;
   };
   const renderer = createRenderer({
     container: $("viewport"),
-    onChange(change) {
-      Object.assign(state, change);
-      if (change.selection != null && canShare()) {
-        pointAnnotations.add({
-          partName: state.part?.name || state.file?.name || "Part",
-          selection: change.selection,
-          dimensionsMm: renderer.bounds().size,
-          camera: state.camera,
-          image:
-            state.capabilities.updateModelContext?.image != null
-              ? renderer.capture()
-              : undefined,
-        });
-        if (!catalogLoaded) void loadCatalog().catch(fail);
-      }
+    onChange() {
       $("camera").value = state.camera;
-      $("selection").textContent = state.selection
-        ? "Point selected"
-        : "Click a point to annotate";
       queueContext();
     },
     async readWasm() {
@@ -170,28 +146,10 @@ export function startApp() {
       return Uint8Array.from(atob(content.blob), (c) => c.charCodeAt(0));
     },
   });
-  const pointAnnotations = createPointAnnotations({
-    container: $("point-annotations"),
-    getParts: () =>
-      state.capabilities.updateModelContext?.resourceLink != null
-        ? catalog.filter((part) => part.id !== state.part?.id)
-        : [],
-    onChange: () => queueContext(0),
-    onRemove(selection) {
-      if (state.selection !== selection) return;
-      state.selection = null;
-      renderer.clearSelection();
-      draw();
-      queueContext(0);
-    },
-  });
   const library = createLibrary({
     openPart: (part) => openPart(part).catch(fail),
     canOpen: () => state.connected,
-    isSelected: (partId) =>
-      selectedParts.some(
-        (block) => block._meta?.["bits-and-bolts/partId"] === partId,
-      ),
+    isSelected: (partId) => selectedParts.some((part) => part.id === partId),
     showSelection: canShare,
     canSelect: () => !contextPending && canShare(),
     toggleSelection: (part) => togglePart(part).catch(fail),
@@ -200,6 +158,7 @@ export function startApp() {
       const source = await readPart(part);
       const previews = await renderer.previews(source.format, source.bytes);
       part.previews = previews;
+      if (state.part === part) updatePartIcon();
       if (persistLibrary) writeLibraryCache(catalog);
       // Display the preview even if persistence is unavailable in this host.
       void app
@@ -246,6 +205,7 @@ export function startApp() {
         .catch(fail);
 
   function draw() {
+    $("copy-link").hidden = !state.part || !partUrl(state.part.id);
     $("open-source").hidden = !(
       localFilesystem &&
       state.part?.id !== "imported" &&
@@ -272,9 +232,6 @@ export function startApp() {
     $("part-description").parentElement!.hidden = !state.part?.description;
     $("dirty-indicator").hidden = !state.dirty;
     $("dimension-note").hidden = !renderer.bounds().assumedMillimeters;
-    $("selection").textContent = state.selection
-      ? "Point selected"
-      : "Click a point to annotate";
     $("add-library").disabled = importPending;
     $("add-library").hidden = !!state.part && state.part.id !== "imported";
     $("add-library").textContent = importPending ? "Adding…" : "Add to library";
@@ -299,19 +256,63 @@ export function startApp() {
     draw();
     queueContext();
   }
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  function updatePartIcon() {
+    icon.remove();
+    const src = state.part?.previews.isometric;
+    if (
+      !src ||
+      state.page !== "viewer" ||
+      !/^(https:\/\/|data:image\/)/i.test(src)
+    )
+      return;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      if (state.page !== "viewer" || state.part?.previews.isometric !== src)
+        return;
+      // Full previews can exceed the host's favicon URL limit.
+      const size = 32;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const scale = size / Math.min(image.width, image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        image,
+        (size - width) / 2,
+        (size - height) / 2,
+        width,
+        height,
+      );
+      icon.href = canvas.toDataURL();
+      document.head.append(icon);
+    };
+    image.src = src;
+  }
   function show(page: AppState["page"]) {
-    if (page !== state.page) resetContext();
-    updateCreatePartForm();
+    if (page !== state.page) selectedParts = [];
     state.page = page;
+    microphone.show(
+      page === "viewer" ? state.part?.id : undefined,
+      renderer.model,
+    );
     document.documentElement.dataset.page = page;
     $("part-tools").open = false;
     $("viewer-actions").hidden = page !== "viewer";
     $("library").hidden = page !== "library";
     $("viewer").hidden = page !== "viewer";
-    $("heading").textContent =
+    const heading =
       page === "viewer"
         ? state.part?.name || state.file?.name || "STL viewer"
         : "Bits & Bolts";
+    $("heading").textContent = heading;
+    document.title = heading;
+    updatePartIcon();
     updateLibraryNavigation();
     $("view-toolbar").hidden = page === "library" && surface === "global";
     $("add-part").hidden = page !== "library";
@@ -339,10 +340,9 @@ export function startApp() {
     state.file = null;
     state.part = null;
     importedSource = null;
-    state.selection = null;
     state.etag = null;
     state.writable = false;
-    resetContext();
+    selectedParts = [];
     renderer.clear();
     status("");
     show("library");
@@ -400,10 +400,9 @@ export function startApp() {
       throw Error("Loading canceled because you edited the current geometry.");
     if (token !== generation) return;
     void unsubscribe().catch(fail);
-    state.selection = null;
     importedSource = null;
     if (state.part?.id !== part.id) {
-      resetContext();
+      selectedParts = [];
     }
     state.part = part;
     state.file = null;
@@ -420,6 +419,8 @@ export function startApp() {
       );
       if (token !== generation || edits !== editSequence) return;
       const previews = renderer.capturePreviews();
+      part.previews = previews;
+      updatePartIcon();
       const saved = await app.callServerTool({
         name: "cad.savePreviews",
         arguments: { partId: part.id, previews },
@@ -429,11 +430,9 @@ export function startApp() {
           saved.content.find((block) => block.type === "text")?.text ||
             "Preview could not be saved.",
         );
-      part.previews = previews;
     }
   }
   function renderLibrary() {
-    pointAnnotations.refreshReferences();
     library.render(
       catalog,
       $("search").value,
@@ -507,7 +506,6 @@ export function startApp() {
     if (edits !== editSequence)
       throw Error("Reload canceled because you edited the current geometry.");
     if (token !== generation || sequence !== readSequence) return;
-    state.selection = null;
     importedSource = null;
     state.etag = content.openaiMetadata?.etag || null;
     state.writable =
@@ -533,7 +531,7 @@ export function startApp() {
     await unsubscribe().catch(fail);
     if (token !== generation) return;
     state.part = null;
-    resetContext();
+    selectedParts = [];
     state.file = file;
     renderer.clear();
     state.etag = null;
@@ -605,20 +603,20 @@ export function startApp() {
       contextTimer = setTimeout(() => shareContext().catch(fail), delay);
   }
   function partContent(part: PublicCadPart): ContentBlock {
+    const resourceLink =
+      state.capabilities.updateModelContext?.resourceLink != null;
     return {
-      ...(state.capabilities.updateModelContext?.resourceLink != null
-        ? {
-            type: "resource_link" as const,
-            uri: part.resourceUri,
-            name: part.fileName,
-            title: part.name,
-            mimeType: "text/markdown",
-          }
+      ...(resourceLink
+        ? partLink(part)
         : {
             type: "text" as const,
             text: `${part.name}: ${part.description}${part.resourceUri ? `\nPart ID: ${part.id}\nResource: ${part.resourceUri}` : ""}`,
           }),
       _meta: {
+        ...(!resourceLink && {
+          "openai/title": part.name,
+          "openai/description": part.format.toUpperCase(),
+        }),
         "bits-and-bolts/partId": part.id,
         "openai/group": { title: "Parts" },
         ...(part.previews.isometric
@@ -628,26 +626,18 @@ export function startApp() {
     };
   }
   function updateSelection() {
+    $("new-part").textContent = selectedParts.length
+      ? `Create part with ${selectedParts.length} reference${selectedParts.length === 1 ? "" : "s"}`
+      : "Create part";
     library.updateSelection();
-    $("point-annotations").parentElement!.hidden = !canShare();
-  }
-  function resetContext() {
-    selectedParts = [];
-    pointAnnotations.clear();
-    state.selection = null;
-    renderer.clearSelection();
   }
   async function togglePart(part: PublicCadPart) {
     if (contextPending || !canShare()) return;
     clearTimeout(contextTimer);
     const previous = selectedParts;
-    selectedParts = previous.some(
-      (block) => block._meta?.["bits-and-bolts/partId"] === part.id,
-    )
-      ? previous.filter(
-          (block) => block._meta?.["bits-and-bolts/partId"] !== part.id,
-        )
-      : [...previous, partContent(part)];
+    selectedParts = previous.some((item) => item.id === part.id)
+      ? previous.filter((item) => item.id !== part.id)
+      : [...previous, part];
     try {
       await shareContext();
     } catch (error) {
@@ -686,21 +676,10 @@ export function startApp() {
       grid: state.grid,
       displayUnits: state.units,
       dimensionsMm: renderer.triangleCount() ? renderer.bounds().size : null,
-      selection: state.selection ?? null,
       renderer: state.page === "viewer" ? (renderer.context?.() ?? null) : null,
     };
     return {
-      content: [...selectedParts, ...pointAnnotations.content()].map((block) =>
-        block.type === "resource" &&
-        state.capabilities.updateModelContext?.resource == null &&
-        "text" in block.resource
-          ? {
-              type: "text" as const,
-              text: block.resource.text,
-              _meta: block._meta,
-            }
-          : block,
-      ),
+      content: selectedParts.map(partContent),
       structuredContent: data,
     };
   }
@@ -745,21 +724,12 @@ export function startApp() {
       return;
     const content = context?.content ?? [];
     const sent = submittedContext.content;
-    pointAnnotations.reconcile(content, sent);
-    selectedParts = selectedParts.filter((block) => {
-      const id = block._meta?.["bits-and-bolts/partId"];
+    selectedParts = selectedParts.filter(({ id }) => {
       return (
         !sent.some((sent) => sent._meta?.["bits-and-bolts/partId"] === id) ||
         content.some((kept) => kept._meta?.["bits-and-bolts/partId"] === id)
       );
     });
-    if (
-      context === null &&
-      state.selection === submittedContext.structuredContent.selection
-    ) {
-      state.selection = null;
-      renderer.clearSelection();
-    }
   }
   const toolbar = $("viewer-controls");
   const stageElement = toolbar.parentElement!;
@@ -797,6 +767,24 @@ export function startApp() {
     toolbar.style.translate = position
       ? `${position.x - left}px ${position.y - top}px`
       : "";
+  }
+  function navigate(link: OpenAIDeepLinkHostState) {
+    pendingDeepLink = null;
+    const url = new URL(link.url, "https://bits-and-bolts.invalid");
+    if (url.pathname === "/") {
+      showLibrary();
+      return;
+    }
+    if (!url.pathname.startsWith("/parts/")) return;
+    if (!catalogLoaded) {
+      ensureCanLeave();
+      generation++;
+      pendingDeepLink = link;
+      return;
+    }
+    const id = decodeURIComponent(url.pathname.slice("/parts/".length));
+    const part = catalog.find((part) => part.id === id);
+    if (part) void openPart(part).catch(fail);
   }
   function applyHost(update: NonNullable<ReturnType<App["getHostContext"]>>) {
     Object.assign(state.host, update);
@@ -845,22 +833,6 @@ export function startApp() {
       }
       updateSelection();
     }
-    const deepLink = update["openai/deepLink"] as
-      OpenAIDeepLinkHostState | undefined;
-    if (deepLink?.url) {
-      pendingDeepLink = null;
-      const url = new URL(deepLink.url, "https://bits-and-bolts.invalid");
-      const id = decodeURIComponent(url.pathname.replace(/^\/parts\//, "")),
-        part = catalog.find((p) => p.id === id);
-      if (!catalogLoaded && url.pathname.startsWith("/parts/")) {
-        ensureCanLeave();
-        generation++;
-        pendingDeepLink = deepLink;
-      } else if (part) void openPart(part).catch(fail);
-      else if (url.pathname === "/") {
-        showLibrary();
-      }
-    }
     document.documentElement.dataset.displayMode =
       state.host.displayMode || "inline";
     updateLibraryNavigation();
@@ -881,6 +853,7 @@ export function startApp() {
     const data = payload?.structuredContent as
       | Partial<{
           parts: PublicCadPart[];
+          linked: boolean;
           localFilesystem: boolean;
           uploadUrl: string;
           file: FileInfo;
@@ -900,6 +873,12 @@ export function startApp() {
       catalog = data.parts;
       if (persistLibrary) writeLibraryCache(catalog);
       renderLibrary();
+    }
+    if (initial && data.linked) {
+      // Older Desktop versions advertise deep links without supporting tab reuse.
+      void openai.deepLink
+        .setReusePatterns?.({ preferred: [partPattern] })
+        .catch(() => undefined);
     }
     if (data.localFilesystem !== undefined)
       localFilesystem = data.localFilesystem;
@@ -944,9 +923,7 @@ export function startApp() {
       }
     }
     if (pendingDeepLink && catalogLoaded && !initialToolResultPending) {
-      const link = pendingDeepLink;
-      pendingDeepLink = null;
-      applyHost({ "openai/deepLink": link });
+      navigate(pendingDeepLink);
     }
   }
   function resize() {
@@ -1060,6 +1037,13 @@ export function startApp() {
       return JSON.stringify(await save());
     },
   });
+  openai.deepLink.onDeepLink((url) => {
+    try {
+      navigate({ url: "/parts/" + linkedPartId(url) });
+    } catch (error) {
+      fail(error);
+    }
+  });
   app.ontoolresult = (payload) => {
     const initial = initialToolResultPending;
     initialToolResultPending = false;
@@ -1069,9 +1053,20 @@ export function startApp() {
     if (payload?.arguments?.file)
       void openFile(payload.arguments.file as FileInfo).catch(fail);
   };
+  openai.onNavigate = (link) => {
+    try {
+      navigate(link);
+    } catch (error) {
+      fail(error);
+    }
+  };
   app.onhostcontextchanged = (payload) => {
     try {
       applyHost(payload);
+      if (state.host.platform === "mobile" && payload["openai/deepLink"]) {
+        const link = openai.deepLink.getCurrent();
+        if (link) navigate(link);
+      }
     } catch (error) {
       fail(error);
     }
@@ -1085,6 +1080,7 @@ export function startApp() {
     else void readFile(state.file, generation).catch(fail);
   }
   app.onteardown = async () => {
+    microphone.dispose();
     generation++;
     state.connected = false;
     clearTimeout(catalogTimer);
@@ -1126,86 +1122,34 @@ export function startApp() {
   });
   $("retry-library").onclick = act(loadCatalog);
   $("search").oninput = renderLibrary;
-  function updateCreatePartForm() {
-    const mobile = state.host.platform === "mobile";
-    const currentChat = state.capabilities.updateModelContext != null;
-    $("message-target").querySelector<HTMLOptionElement>(
-      'option[value="active"]',
-    )!.disabled = !currentChat && !mobile;
-    if (!currentChat && !mobile) $("message-target").value = "new";
-    if (mobile) {
-      $("message-target").value = "active";
-      $("review-draft").checked = false;
-    }
-    $("message-target").disabled = createPartPending || mobile;
-    $("review-draft").disabled = createPartPending || mobile;
-    $("new-part").hidden = !state.connected || openai.message == null;
-    $("new-part").disabled = createPartPending;
-    $("part-prompt").readOnly = createPartPending;
-    $("create-part").disabled =
-      createPartPending || !$("part-prompt").value.trim();
-    $("cancel-create-part").disabled = createPartPending;
-    $("create-part").textContent = createPartPending
-      ? "Opening…"
-      : $("review-draft").checked
-        ? "Open draft"
-        : "Create";
-  }
-  async function createPart() {
-    const prompt = $("part-prompt").value.trim();
-    if (!prompt || createPartPending || !state.connected || !openai.message)
-      return;
-    createPartPending = true;
-    updateCreatePartForm();
-    $("part-prompt-error").textContent = "";
-    try {
-      const result = await openai.message.send({
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: `Create a new CAD part with Bits & Bolts: ${prompt}`,
-          },
-        ],
-        _meta: {
-          "openai/message": {
-            target: $("message-target").value === "active" ? "active" : "new",
-            send: !$("review-draft").checked,
-          },
-        },
-      });
-      if (result.isError)
-        throw Error("Could not open the design request. Try again.");
-      $("part-prompt").value = "";
-      $("create-part-dialog").close();
-    } catch (error) {
-      $("part-prompt-error").textContent =
-        error instanceof Error ? error.message : String(error);
-    } finally {
-      createPartPending = false;
-      updateCreatePartForm();
-    }
-  }
-  function openCreatePart(options = { target: "new", send: true }) {
-    if (!state.connected || !openai.message)
+  async function startConversation(
+    prompt: string,
+    parts: PublicCadPart[] = [],
+  ) {
+    if (!openai.message)
       throw Error("This host does not support app messages.");
-    $("message-target").value = options.target;
-    $("review-draft").checked = !options.send;
-    $("part-prompt-error").textContent = "";
-    updateCreatePartForm();
-    $("create-part-dialog").showModal();
+    const result = await openai.message.send({
+      role: "user",
+      content: [{ type: "text", text: prompt }, ...parts.map(partLink)],
+      _meta: { "openai/message": { target: "new", send: true } },
+    });
+    if (result.isError) throw Error("Could not start the conversation.");
   }
-  $("new-part").onclick = () => openCreatePart();
-  $("review-draft").onchange = updateCreatePartForm;
-  $("cancel-create-part").onclick = () => $("create-part-dialog").close();
-  $("create-part-dialog").oncancel = (event: Event) => {
-    if (createPartPending) event.preventDefault();
-  };
-  $("part-prompt").oninput = updateCreatePartForm;
-  $("create-part-form").onsubmit = (event: SubmitEvent) => {
-    event.preventDefault();
-    void createPart();
-  };
+  $("new-part").onclick = act(async () => {
+    const button = $("new-part");
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await startConversation(
+        selectedParts.length
+          ? "Create a new CAD part using these references."
+          : "Create a new CAD part with Bits & Bolts.",
+        selectedParts,
+      );
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("add-part").onclick = () => $("import").click();
   function pluginUrl() {
     if (!pluginDetailsUrl) return undefined;
@@ -1225,12 +1169,10 @@ export function startApp() {
     openPart: async () => {
       ensureCanLeave();
       await loadCatalog();
-      const part = catalog[0];
+      const part = catalog.find((item) => partUrl(item.id)) ?? catalog[0];
       if (!part) throw Error("No CAD parts are available.");
       await openPart(part);
     },
-    openCreatePart,
-    hasActiveConversation: () => state.capabilities.updateModelContext != null,
     openSourceFile: async () => {
       if (!__LOCAL_FILESYSTEM__ || !localFilesystem || !openai.files)
         return false;
@@ -1261,21 +1203,7 @@ export function startApp() {
       if (result.isError) throw Error("Could not open the part link.");
       return true;
     },
-    startConversation: async (prompt) => {
-      if (!openai.message)
-        throw Error("This host does not support app messages.");
-      const result = await openai.message.send({
-        role: "user",
-        content: [{ type: "text", text: prompt }],
-        _meta: {
-          "openai/message": {
-            target: state.host.platform === "mobile" ? "active" : "new",
-            send: true,
-          },
-        },
-      });
-      if (result.isError) throw Error("Could not start the conversation.");
-    },
+    startConversation,
     runTool: async (name, args = {}) => {
       ensureCanLeave();
       const result = await app.callServerTool({ name, arguments: args });
@@ -1312,7 +1240,6 @@ export function startApp() {
     if (!renderer.triangleCount()) throw new Error("Open a part first.");
     editSequence++;
     renderer.rotate();
-    state.selection = null;
     state.dirty = true;
     $("save").disabled = !(state.writable && state.etag);
     draw();
@@ -1340,6 +1267,16 @@ export function startApp() {
     if (typeof path !== "string") throw Error("Source path unavailable.");
     await openai.files!.open(path);
   }
+  $("copy-link").onclick = act(async () => {
+    const url = state.part && partUrl(state.part.id);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      status("Part link copied.");
+    } catch {
+      status(url);
+    }
+  });
   $("open-source").onclick = act(openSourceFile);
   $("view-library").onclick = act(async () => {
     ensureCanLeave();
@@ -1398,8 +1335,7 @@ export function startApp() {
       throw Error("Import canceled because you edited the current geometry.");
     if (token !== generation) return;
     importedSource = source;
-    state.selection = null;
-    resetContext();
+    selectedParts = [];
     state.part = {
       name: file.name,
       id: "imported",
@@ -1411,7 +1347,7 @@ export function startApp() {
         .split(".")
         .pop()
         ?.toLowerCase() as PublicCadPart["format"],
-      previews: {},
+      previews: renderer.capturePreviews(),
       sizeBytes: file.size,
       sourceLabel: file.name,
       updatedAt: new Date().toISOString(),
@@ -1437,7 +1373,6 @@ export function startApp() {
       );
       if (token !== generation || edits !== editSequence) return;
       state.dirty = false;
-      state.selection = null;
       draw();
       queueContext();
     } else if (state.part) await openPart(state.part, true);
@@ -1555,7 +1490,7 @@ export function startApp() {
               numeric: true,
             }) < 0)
         ) {
-          applyHost({ ...app.getHostContext(), "openai/deepLink": undefined });
+          applyHost(app.getHostContext() ?? {});
           document.querySelector("main")!.hidden = true;
           $("update-required").hidden = false;
           await app.sendSizeChanged({
@@ -1564,6 +1499,7 @@ export function startApp() {
           return;
         }
         state.connected = true;
+        $("new-part").hidden = !openai.message;
         renderLibrary();
         state.capabilities = app.getHostCapabilities() || {};
         openai.resources?.addUpdateHandler(({ params }) =>
@@ -1572,7 +1508,7 @@ export function startApp() {
         updateSelection();
         if (generation === 0)
           pendingDeepLink = openai.deepLink.getCurrent() || null;
-        applyHost({ ...app.getHostContext(), "openai/deepLink": undefined });
+        applyHost(app.getHostContext() ?? {});
         queueContext(0);
         resize();
         status("");

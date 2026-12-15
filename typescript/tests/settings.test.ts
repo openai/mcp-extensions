@@ -5,12 +5,13 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { z } from "zod";
+import * as mini from "zod/mini";
 
 import {
   OpenAIExtensions,
   OpenAISettingsReadResultSchema,
   type OpenAISettingsTool,
-  type OpenAISettingsLayoutItem,
+  type OpenAISettingsGroup,
 } from "../src/server/index.js";
 
 for (const names of [
@@ -37,7 +38,7 @@ for (const names of [
       ...names,
       fields: {
         units: { schema: schema.shape.units, title: "Units" },
-        showGrid: { schema: schema.shape.showGrid, title: "Grid" },
+        showGrid: { schema: mini.boolean(), title: "Grid" },
       },
       layout: [
         {
@@ -236,8 +237,8 @@ test("dynamic layout references are validated before either tool is registered",
   const fields: Record<string, { schema: z.ZodString; title: string }> = {
     units: { schema: z.string(), title: "Units" },
   };
-  const invalidLayouts: OpenAISettingsLayoutItem[][] = [
-    ...["missing", "toString", ""].map((key): OpenAISettingsLayoutItem[] => [
+  const invalidLayouts: OpenAISettingsGroup[][] = [
+    ...["missing", "toString", ""].map((key): OpenAISettingsGroup[] => [
       {
         kind: "group",
         title: "Display",
@@ -437,7 +438,6 @@ test("protocol result schemas retain tool action metadata and declaration order"
           {
             kind: "tool",
             tool: "connection.test",
-            title: "Legacy action label",
           } satisfies OpenAISettingsTool,
         ],
       },

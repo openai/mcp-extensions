@@ -1,5 +1,5 @@
 import {
-  createElicitInput,
+  createElicitInputLegacy,
   createOpenAIFormContentSchema,
   OpenAIFormResultSchema,
   requestFormInput,
@@ -30,7 +30,7 @@ export async function elicitCadForm(
     capabilities?.extensions?.["openai/elicitation"] != null ||
     capabilities?.extensions?.["openai/form"] == null
   )
-    return createElicitInput(server)(context, params, {
+    return createElicitInputLegacy(server)(context, params, {
       timeout: 300000,
     });
   const properties: Record<string, unknown> = {};
@@ -38,8 +38,11 @@ export async function elicitCadForm(
     params.requestedSchema.properties,
   )) {
     const field = value as Record<string, unknown>;
-    if (field["x-openai-input"] != null)
-      throw Error("File inputs require openai/elicitation form support.");
+    if (field["x-openai-input"] != null) {
+      if (params.requestedSchema.required?.includes(name))
+        throw Error("File inputs require openai/elicitation form support.");
+      continue;
+    }
     if (
       value.type === "array" &&
       !("enum" in value.items && value.items.enum != null) &&
@@ -72,7 +75,11 @@ export async function elicitCadForm(
       method: "openai/form",
       params: {
         message: params.message,
-        requestedSchema: { ...params.requestedSchema, properties },
+        requestedSchema: {
+          type: "object",
+          required: params.requestedSchema.required,
+          properties,
+        },
       },
     },
     OpenAIFormResultSchema,

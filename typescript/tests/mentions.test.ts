@@ -52,13 +52,13 @@ test("mention capabilities coexist with settings and retain legacy discovery", a
     });
     const { tools } = await client.listTools();
     assert.equal(tools.length, 1);
-    assert.deepEqual(tools[0]?._meta?.["openai/extensions"], {
-      "mentions/search": {},
-    });
+    assert.equal(tools[0]?.name, "search_mentions");
+    assert.equal(tools[0]?.annotations?.readOnlyHint, undefined);
+    assert.equal(tools[0]?._meta?.ui, undefined);
+    assert.equal(tools[0]?._meta?.["openai/extensions"], undefined);
     assert.throws(() =>
-      extensions.mentions.setHandler(empty, { searchHint: "files" }),
+      extensions.mentions.setHandler(empty, { searchHint: "parts" }),
     );
-    assert.throws(() => extensions.mentions.setHandler(empty));
     const result = await client.callTool({
       name: "search_mentions",
       arguments: { query: "bolt" },
@@ -66,16 +66,6 @@ test("mention capabilities coexist with settings and retain legacy discovery", a
     assert.deepEqual(result.structuredContent, {
       items: [{ type: "resource_link", uri: "resource://bolt", name: "bolt" }],
     });
-    extensions.mentions.setHandler(empty, { searchHint: "parts" });
-    assert.deepEqual(
-      (
-        await client.callTool({
-          name: "search_mentions",
-          arguments: { query: "bolt" },
-        })
-      ).structuredContent,
-      { items: [] },
-    );
   } finally {
     await client.close();
     await server.close();

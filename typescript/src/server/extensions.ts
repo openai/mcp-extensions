@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 
 import {
-  createElicitInput,
-  type OpenAIElicitInput,
+  createElicitInputLegacy,
+  type OpenAIElicitInputLegacy,
 } from "./forms/elicitation.js";
 import { createMentions, type OpenAIMentions } from "./mentions.js";
 import { createSettings, type OpenAISettings } from "./settings.js";
@@ -13,15 +13,12 @@ export class OpenAIExtensions {
    * Request a form elicitation with OpenAI form extensions on connections that predate MCP 2026-07-28.
    * Pass the current tool handler context.
    */
-  readonly elicitInputLegacy: OpenAIElicitInput;
-  /** @deprecated Use elicitInputLegacy. */
-  readonly elicitInput: OpenAIElicitInput;
+  readonly elicitInputLegacy: OpenAIElicitInputLegacy;
   readonly mentions: OpenAIMentions;
   readonly settings: OpenAISettings;
 
   constructor(server: McpServer) {
-    this.elicitInputLegacy = createElicitInput(server);
-    this.elicitInput = this.elicitInputLegacy;
+    this.elicitInputLegacy = createElicitInputLegacy(server);
     this.mentions = createMentions(server);
     this.settings = createSettings(server);
   }

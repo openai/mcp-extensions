@@ -14,9 +14,16 @@ import {
   OPENAI_MODEL_CONTEXT_KEY,
   type OpenAIModelContext,
 } from "./model-context.js";
+import { appProtocol } from "./protocol.js";
 import { createResources, type OpenAIResources } from "./resources.js";
 
 const interactionCursorSchema = z.enum(["default", "pointer"]).catch("pointer");
+
+export const OPENAI_NAVIGATE_METHOD = "openai/notifications/navigate";
+const navigateNotificationSchema = z.object({
+  method: z.literal(OPENAI_NAVIGATE_METHOD),
+  params: z.object({ url: z.string().startsWith("/") }),
+});
 
 export const OPENAI_OCCLUDING_RECTS_KEY = "openai/occludingRects";
 export const OpenAIOccludingRectsSchema = z.array(
@@ -31,6 +38,7 @@ export type OpenAIOccludingRects = z.infer<typeof OpenAIOccludingRectsSchema>;
 
 /** OpenAI-specific extension surface for one MCP App instance. */
 export class OpenAIExtensions {
+  onNavigate?: (params: { url: string }) => void | Promise<void>;
   readonly deepLink: OpenAIDeepLink;
   private readonly app: App;
   private readonly fileApi: OpenAIFiles;
@@ -76,6 +84,10 @@ export class OpenAIExtensions {
 
   constructor(app: App) {
     this.app = app;
+    appProtocol(app).setNotificationHandler(
+      navigateNotificationSchema,
+      ({ params }) => this.onNavigate?.(params),
+    );
     this.deepLink = createDeepLink(app);
     this.fileApi = createFiles(app);
     this.messageApi = createMessage(app);

@@ -1,15 +1,14 @@
-"""App-visible composer mention search."""
+"""Composer mention search."""
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from mcp.server.extension import ToolBinding
 from mcp.server.mcpserver.context import Context
-from mcp_types import CallToolResult, Icon, ResourceLink, ToolAnnotations
-from pydantic import Field
+from mcp_types import CallToolResult, ResourceLink
 
 from openai_mcp_extensions._middleware import LegacyCapabilityExtension
 from openai_mcp_extensions._models import NonBlankString, OpenAIModel, OpenAIStrictModel
@@ -22,20 +21,7 @@ class OpenAIMentionsCapability(OpenAIModel):
     search_hint: NonBlankString | None = None
 
 
-class OpenAIMentionResource(OpenAIStrictModel):
-    """One selectable MCP resource returned by mention search."""
-
-    type: Literal["resource"] = "resource"
-    resource_uri: NonBlankString
-    title: NonBlankString
-    subtitle: NonBlankString | None = None
-    icons: list[Icon] | None = None
-
-
-OpenAIMentionItem = Annotated[
-    ResourceLink | OpenAIMentionResource,
-    Field(discriminator="type"),
-]
+OpenAIMentionItem = ResourceLink
 
 
 class OpenAIMentionSearchParams(OpenAIModel):
@@ -57,7 +43,7 @@ OpenAIMentionSearchHandler = Callable[
 
 
 class OpenAIMentions(LegacyCapabilityExtension):
-    """Register one app-visible mention-search handler."""
+    """Register one mention-search handler."""
 
     identifier = OPENAI_MENTIONS_CAPABILITY_KEY
 
@@ -73,7 +59,7 @@ class OpenAIMentions(LegacyCapabilityExtension):
         ).model_dump(by_alias=True, exclude_none=True)
 
     def search(self, handler: OpenAIMentionSearchHandler) -> OpenAIMentionSearchHandler:
-        """Register or replace the mention-search handler."""
+        """Set the mention-search handler for servers created after this call."""
 
         self._handler = handler
         return handler
@@ -81,7 +67,8 @@ class OpenAIMentions(LegacyCapabilityExtension):
     def tools(self) -> Sequence[ToolBinding]:
         """Contribute mention search only when a handler has been registered."""
 
-        if self._handler is None:
+        handler = self._handler
+        if handler is None:
             return ()
 
         async def search_mentions(
@@ -89,12 +76,8 @@ class OpenAIMentions(LegacyCapabilityExtension):
             ctx: Context[Any, Any],
         ) -> Annotated[CallToolResult, OpenAIMentionSearchResult]:
             params = OpenAIMentionSearchParams(query=query)
-            handler = self._handler
-            if handler is None:
-                result = OpenAIMentionSearchResult(items=[])
-            else:
-                handled = handler(params, ctx)
-                result = await handled if inspect.isawaitable(handled) else handled
+            handled = handler(params, ctx)
+            result = await handled if inspect.isawaitable(handled) else handled
 
             return CallToolResult(
                 content=[],
@@ -104,11 +87,7 @@ class OpenAIMentions(LegacyCapabilityExtension):
         return (
             ToolBinding(
                 fn=search_mentions,
-                kwargs={"annotations": ToolAnnotations(read_only_hint=True)},
-                meta={
-                    # MCP Python strips extensions from legacy initialize responses.
-                    "openai/extensions": {"mentions/search": {}},
-                    "ui": {"visibility": ["app"]},
-                },
+                # MCP Python strips extensions from legacy initialize responses.
+                meta={"openai/extensions": {"mentions/search": {}}},
             ),
         )

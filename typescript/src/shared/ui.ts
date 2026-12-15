@@ -1,35 +1,24 @@
-import { IconSchema } from "@modelcontextprotocol/core";
 import { z } from "zod";
 
-import { NonBlankStringSchema } from "./strings.js";
-
-export const OpenAIUiQuickActionSchema = z.strictObject({
-  title: NonBlankStringSchema,
-  icons: z.array(IconSchema).min(1),
-  target: z.strictObject({
-    type: z.literal("tool"),
-    name: NonBlankStringSchema,
-    arguments: z.record(z.string(), z.json()).optional(),
-  }),
-});
+import { DeepLinkPatternSchema } from "./deep-link-entrypoint.js";
 
 export const OpenAIUiEntrypointSchema = z.discriminatedUnion("type", [
   z.strictObject({
     extensions: z.array(z.string().trim().startsWith(".")),
     type: z.literal("file"),
   }),
-  z.strictObject({
-    type: z.literal("global"),
-    quickAction: OpenAIUiQuickActionSchema.optional(),
-  }),
+  z.strictObject({ type: z.literal("global") }),
   z.strictObject({ type: z.literal("thread") }),
+  z.strictObject({
+    type: z.literal("deepLink"),
+    patterns: z.array(DeepLinkPatternSchema),
+  }),
 ]);
 export const OpenAIUiToolMetadataSchema = z.strictObject({
   entrypoints: z.array(OpenAIUiEntrypointSchema).optional(),
-  preferredModelDisplayMode: z.enum(["inline", "fullscreen"]).optional(),
 });
 
-const displayModeSchema = z.enum(["inline", "fullscreen", "pip"]);
+const displayModeSchema = z.enum(["inline", "fullscreen"]);
 
 export const OpenAIUiResourceMetadataSchema = z.strictObject({
   availableDisplayModes: z.array(displayModeSchema).optional(),
@@ -44,9 +33,6 @@ export const OpenAIUiResourceMetadataSchema = z.strictObject({
 
 /** One Codex launch affordance layered onto an MCP App tool. */
 export type OpenAIUiEntrypoint = z.infer<typeof OpenAIUiEntrypointSchema>;
-
-/** A sidebar shortcut that invokes a tool in the same MCP App. */
-export type OpenAIUiQuickAction = z.infer<typeof OpenAIUiQuickActionSchema>;
 
 /** OpenAI tool metadata carried in `_meta["openai/ui"]`. */
 export type OpenAIUiToolMetadata = z.infer<typeof OpenAIUiToolMetadataSchema>;

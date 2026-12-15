@@ -28,6 +28,20 @@
     "tags": ["codex-micro", "reference", "micro-controller"]
   },
   {
+    "id": "part_waveform_display",
+    "name": "Waveform display",
+    "fileName": "waveform-display.stl",
+    "assetPath": "waveform-display.stl",
+    "tags": ["display", "audio", "waveform", "synthwave"]
+  },
+  {
+    "id": "part_studio_microphone",
+    "name": "Microphone",
+    "fileName": "studio-microphone.stl",
+    "assetPath": "studio-microphone.stl",
+    "tags": ["microphone", "audio"]
+  },
+  {
     "id": "part_keycap_bug",
     "name": "Bug keycap (1U)",
     "fileName": "keycap-bug.stl",

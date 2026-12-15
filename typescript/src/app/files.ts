@@ -5,12 +5,13 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { NonBlankStringSchema } from "../shared/strings.js";
 import { appProtocol } from "./protocol.js";
 
 export const OPENAI_FILE_OPEN_METHOD = "openai/files/open";
 
 export const OpenAIFileOpenParamsSchema = z.strictObject({
-  path: z.string().min(1),
+  path: NonBlankStringSchema,
 });
 
 export type OpenAIFileOpenParams = z.infer<typeof OpenAIFileOpenParamsSchema>;

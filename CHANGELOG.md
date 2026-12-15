@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0
+
+### Spec changes
+
+- **[Annotations](docs/spec.md#annotations)** let users comment on elements and selected text.
+- **[App-relative deep links](docs/spec.md#deep-links)** now open specific pages within a global entrypoint on Android through `openai/deepLink`.
+- **[Navigation](docs/spec.md#deep-links)** on Desktop and web now uses `openai/notifications/navigate` when an app-relative link changes the URL. Host-context updates for these links are deprecated.
+- **[Deep link entrypoints](docs/spec.md#deep-link-entrypoint)** now let MCP Apps open matching HTTP and HTTPS links in local Desktop threads. Sites can authorize apps through [domain verification](docs/spec.md#server-verification) to skip the approval prompt.
+
+### SDK changes
+
+- Added annotation types and `OpenAIExtensions.onNavigate` to the TypeScript SDK.
+- TypeScript now requires Zod `^4.6.6` as a peer dependency.
+- Mention search now accepts only MCP resource links. Register TypeScript search handlers before connecting.
+- Removed quick actions, `preferredModelDisplayMode` and picture-in-picture (`pip`).
+- Resource pickers replace file pickers. Use `OpenAIResourceFormField` in TypeScript and `resource_input` in Python.
+- Form options now use `x-openai-thumbnail` instead of `x-openai-preview`. Use an HTTPS URL or a base64 image data URI.
+- Renamed `createElicitInput` and `elicit_form` to `createElicitInputLegacy` and `elicit_form_legacy`. For MCP 2026-07-28 and later, use `requestFormInput` or `request_form_input`.
+- Settings layouts now use `OpenAISettingsGroup` instead of `OpenAISettingsLayoutItem`. Set action titles on the referenced tool.
+
 ## 0.2.2 — 2026-12-10
 
 ### Spec changes

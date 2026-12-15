@@ -4,6 +4,8 @@ These meshes are visual replicas, not manufacturing CAD. Do not use their dimens
 
 The library includes the complete assembly, sculpted dial, joystick cap, translucent agent keycap, and all 32 icon keycaps. The microphone keycap is 2U. The other icon keycaps are 1U. Each part has its own GLB display model, STL file, and library entry.
 
+In this demo, a microphone replaces the touch sensor beside the spacebar. A waveform display replaces the two keys between the dial and joystick. Click the microphone block or the wide microphone key to toggle audio. Shift-click either to annotate it. The diaphragm vibrates and the display shows the live waveform. Audio stays on the device.
+
 ## References and scale
 
 - [Work Louder product photos and layout drawing](https://worklouder.cc/codex-micro).

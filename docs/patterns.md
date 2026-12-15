@@ -8,11 +8,15 @@ Older desktop versions may lack the Extensions APIs your app needs. For apps usi
 
 Use this minimum version for desktop only. Check ChatGPT's advertised capabilities for individual features, and update compatibility checks when the APIs your app uses change or are deprecated.
 
-For example, see how Bits & Bolts [checks the desktop version](../plugins/bits-and-bolts/src/app/controller.ts#L1550) before enabling the app.
+For example, see how Bits & Bolts [checks the desktop version](../plugins/bits-and-bolts/src/app/controller.ts#L1486) before enabling the app.
 
 ## MCP App discovery
 
 Prefer separate tools for performing actions and displaying UI. Name each MCP App tool after the view it opens. For example, use `add_to_cart` to add an item and `show_cart` to display the cart.
+
+### URLs
+
+If certain URLs should open in your MCP App by default, add a skill whose description names the URL patterns and the plugin UI to open. For example: “When the user asks to open `https://example.com/boards/<id>`, open that board in the Example Boards MCP App instead of the browser.”
 
 ## MCP App UI
 
@@ -20,19 +24,19 @@ Prefer separate tools for performing actions and displaying UI. Name each MCP Ap
 
 Consider how your app looks across devices. Extensions work across platforms, but your UI still needs to adapt to the available space. Check entrypoint views at a few representative sizes, such as 375 × 812, 768 × 1024, and 1440 × 900.
 
-For example, see how Bits & Bolts [adjusts its layout for narrow screens](../plugins/bits-and-bolts/src/app/index.html#L697), wrapping the toolbar and placing the inspector below the viewer.
+For example, see how Bits & Bolts [adjusts its layout for narrow screens](../plugins/bits-and-bolts/src/app/index.html#L644), wrapping the toolbar and placing the inspector below the viewer.
 
 ### Safe areas
 
 Respect ChatGPT's safe-area insets, as defined in the [MCP Apps specification](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx). Keep content and controls clear of those edges.
 
-For example, see how Bits & Bolts [applies ChatGPT's insets](../plugins/bits-and-bolts/src/app/controller.ts#L806) at startup and whenever they change, then [uses them as padding on a safe-area wrapper](../plugins/bits-and-bolts/src/app/index.html#L29).
+For example, see how Bits & Bolts [applies ChatGPT's insets](../plugins/bits-and-bolts/src/app/controller.ts#L794) at startup and whenever they change, then [uses them as padding on a safe-area wrapper](../plugins/bits-and-bolts/src/app/index.html#L29).
 
 ### Floating toolbars
 
 Keep floating toolbars clear of the composer in fullscreen. Check [`openai/occludingRects`](spec.md#occluding-rects) when the app opens and whenever the bounds change. Move the toolbar only if it overlaps the composer, and return it to its default position when that space is clear.
 
-For example, Bits & Bolts [moves its toolbar](../plugins/bits-and-bolts/src/app/controller.ts#L767) above the composer or into a free corner.
+For example, Bits & Bolts [moves its toolbar](../plugins/bits-and-bolts/src/app/controller.ts#L737) above the composer or into a free corner.
 
 ### Display modes
 
@@ -42,13 +46,13 @@ Set `preferredDisplayMode` and `availableDisplayModes` in your [resource metadat
 
 Prefer `fullscreen` for most interactive apps, especially those that should remain open across conversation turns. Use `inline` sparingly for brief interactions, such as a visualization, confirmation, or one-time action.
 
-For example, see how Bits & Bolts shows a single part inline and opens the full Parts Tray in fullscreen when the user selects [**View library**](../plugins/bits-and-bolts/src/app/controller.ts#L1344).
+For example, see how Bits & Bolts shows a single part inline and opens the full Parts Tray in fullscreen when the user selects [**View library**](../plugins/bits-and-bolts/src/app/controller.ts#L1281).
 
 ### Host styles
 
 Use `@openai/mcp-extensions/app/styles.css` for controls that follow ChatGPT's appearance. ChatGPT provides color and style values through `hostContext.styles.variables`. Your app applies them to its document when it connects and whenever they change.
 
-For example, see how Bits & Bolts [applies ChatGPT's theme and style variables](../plugins/bits-and-bolts/src/app/controller.ts#L819) throughout the library and parts view.
+For example, see how Bits & Bolts [applies ChatGPT's theme and style variables](../plugins/bits-and-bolts/src/app/controller.ts#L807) throughout the library and parts view.
 
 ## Model Context and Interaction
 
@@ -67,26 +71,13 @@ Each `ui/update-model-context` call replaces the previous context from that app 
 
 ### Explicit context
 
-Use `content` when the user selects something to include in the chat, such as annotating or highlighting a specific part.
-
-For example, Bits & Bolts sends the annotation in [`content`](../plugins/bits-and-bolts/src/app/controller.ts#L693), with its [text and metadata](../plugins/bits-and-bolts/src/app/point-annotations.ts#L190):
-
-```json
-{
-  "content": [
-    {
-      "type": "text",
-      "text": "Point 1 on Yeet keycap: Make this edge rounder"
-    }
-  ]
-}
-```
+Use `content` for items the user adds to the chat. Bits & Bolts sends [selected library parts](../plugins/bits-and-bolts/src/app/controller.ts#L682) as resource links or text.
 
 ### Background context
 
 Use `structuredContent` as the user interacts with the app normally, such as navigating to a specific part.
 
-For example, Bits & Bolts sends the current view in [`structuredContent`](../plugins/bits-and-bolts/src/app/controller.ts#L704):
+For example, Bits & Bolts sends the current view in [`structuredContent`](../plugins/bits-and-bolts/src/app/controller.ts#L683):
 
 ```json
 {
@@ -115,7 +106,7 @@ For example, Bits & Bolts' [`configure_view`](../plugins/bits-and-bolts/src/app/
 
 Use MCP server tools to provide additional details about a resource or change it on the server.
 
-For example, Bits & Bolts' [`cad.search`](../plugins/bits-and-bolts/src/server/register.ts#L280) returns part details and links to notes:
+For example, Bits & Bolts' [`cad.search`](../plugins/bits-and-bolts/src/server/register.ts#L281) returns part details and links to notes:
 
 ```json
 {
@@ -152,7 +143,7 @@ Prioritize fast loading for global entrypoints and your MCP Apps so they feel na
 
 Persist tool results in `localStorage`, which survives Desktop restarts. Use a stale-while-revalidate pattern: render cached data as soon as the app loads, then replace it when fresh tool results arrive.
 
-For example, Bits & Bolts Remote renders its [cached Parts Library](../plugins/bits-and-bolts/src/app/library-cache.ts), then [refreshes it in the background](../plugins/bits-and-bolts/src/app/controller.ts#L457):
+For example, Bits & Bolts Remote renders its [cached Parts Library](../plugins/bits-and-bolts/src/app/library-cache.ts), then [refreshes it in the background](../plugins/bits-and-bolts/src/app/controller.ts#L448):
 
 ```ts
 localStorage.setItem(
@@ -170,4 +161,4 @@ localStorage.setItem(
 
 Prefer a dedicated tool for each entrypoint. Giving the same tool multiple entrypoints can confuse users.
 
-For example, Bits & Bolts uses [`cad.browse`](../plugins/bits-and-bolts/src/server/register.ts#L211) for its global entrypoint and [`cad.tray`](../plugins/bits-and-bolts/src/server/register.ts#L252) for its thread entrypoint.
+For example, Bits & Bolts uses [`cad.browse`](../plugins/bits-and-bolts/src/server/register.ts#L208) for its global entrypoint and [`cad.tray`](../plugins/bits-and-bolts/src/server/register.ts#L253) for its thread entrypoint.

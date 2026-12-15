@@ -1,4 +1,4 @@
-import { IconSchema, ResourceLinkSchema } from "@modelcontextprotocol/core";
+import { ResourceLinkSchema } from "@modelcontextprotocol/core";
 import { z } from "zod";
 import { NonBlankStringSchema } from "./strings.js";
 
@@ -11,17 +11,7 @@ export type OpenAIMentionsCapability = z.infer<
   typeof OpenAIMentionsCapabilitySchema
 >;
 
-export const OpenAIMentionResourceSchema = z.strictObject({
-  icons: z.array(IconSchema).optional(),
-  resourceUri: NonBlankStringSchema,
-  subtitle: NonBlankStringSchema.optional(),
-  title: NonBlankStringSchema,
-  type: z.literal("resource"),
-});
-export const OpenAIMentionItemSchema = z.discriminatedUnion("type", [
-  ResourceLinkSchema,
-  OpenAIMentionResourceSchema,
-]);
+export const OpenAIMentionItemSchema = ResourceLinkSchema;
 export const OpenAIMentionSearchParamsSchema = z.object({
   query: z.string(),
 });
@@ -29,8 +19,6 @@ export const OpenAIMentionSearchResultSchema = z.strictObject({
   items: z.array(OpenAIMentionItemSchema),
 });
 
-/** One MCP resource returned from mention search. */
-export type OpenAIMentionResource = z.infer<typeof OpenAIMentionResourceSchema>;
 /** One result returned from mention search. */
 export type OpenAIMentionItem = z.infer<typeof OpenAIMentionItemSchema>;
 /** Request payload for Codex mention search. */

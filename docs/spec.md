@@ -1,6 +1,6 @@
 # OpenAI MCP Extensions Specification
 
-This spec outlines every extension and exactly how it builds on top of the existing MCP spec. In most cases, it is easier to use these extensions via our TypeScript and Python SDKs:
+This spec reflects each client’s latest release. Deprecated APIs remain supported. New APIs may require an update.
 
 - [TypeScript SDK](../typescript/README.md) (MCP Servers and MCP Apps)
 - [Python SDK](../python/README.md) (MCP Servers only)
@@ -9,25 +9,25 @@ This spec outlines every extension and exactly how it builds on top of the exist
 
 ## Platform Support
 
-This table covers Desktop 26.1204 and ChatGPT 1.2026.335 on iOS and Android. Web refers to hosted Work in the browser.
-
-| Feature                                                       | Desktop                           | Web                                    | iOS                                            | Android                                        |
-| ------------------------------------------------------------- | --------------------------------- | -------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
-| [Tab label](#tab-label)                                       | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
-| [Global entrypoint](#global-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
-| [Thread entrypoint](#thread-entrypoint)                       | Supported                         | Supported                              | Supported                                      | Supported                                      |
-| [File entrypoint](#file-extension-entrypoint)                 | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
-| [File resources](#resource-apis)                              | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
-| [Structured settings](#structured-settings)                   | [Supported*](#read-settings-tool) | [Supported*](#read-settings-tool)      | Supported                                      | Supported                                      |
-| [Extended sandbox permissions](#extended-sandbox-permissions) | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
-| [Resource display modes](#display-modes)                      | Supported                         | Supported                              | Supported                                      | Supported                                      |
-| [Occluding rects](#occluding-rects)                           | Supported                         | Supported                              | Not supported                                  | Not supported                                  |
-| [Extended model context](#uiupdate-model-context-extensions)  | Supported                         | Supported                              | [Supported*](#content-presentation)            | [Supported*](#content-presentation)            |
-| [WebMCP](#webmcp)                                             | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
-| [Extended message sending](#uimessage-extensions)             | Supported                         | Supported                              | [Supported*](#prompt-target-and-send-behavior) | [Supported*](#prompt-target-and-send-behavior) |
-| [File opening](#opening-local-files)                          | Supported                         | Not supported                          | Not supported                                  | Not supported                                  |
-| [Composer at-mentions](#composer-at-mentions)                 | Supported                         | Supported                              | [Supported*](#search-tool)                     | [Supported*](#search-tool)                     |
-| [Extended forms](#openai-form-elicitation)                    | Supported                         | [Supported*](#openai-form-elicitation) | Not supported                                  | Not supported                                  |
+| Feature                                                       | Desktop                             | Web                                    | iOS                                            | Android                                        |
+| ------------------------------------------------------------- | ----------------------------------- | -------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| [Tab label](#tab-label)                                       | Supported                           | Supported                              | Not supported                                  | Not supported                                  |
+| [Global entrypoint](#global-entrypoint)                       | Supported                           | Supported                              | Supported                                      | Supported                                      |
+| [Thread entrypoint](#thread-entrypoint)                       | Supported                           | Supported                              | Supported                                      | Supported                                      |
+| [Deep link entrypoint](#deep-link-entrypoint)                 | [Supported*](#deep-link-entrypoint) | Not supported                          | Not supported                                  | Not supported                                  |
+| [File entrypoint](#file-extension-entrypoint)                 | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [File resources](#resource-apis)                              | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [Structured settings](#structured-settings)                   | Supported                           | Supported                              | Supported                                      | Supported                                      |
+| [Extended sandbox permissions](#extended-sandbox-permissions) | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [Resource display modes](#display-modes)                      | Supported                           | Supported                              | Supported                                      | Supported                                      |
+| [Occluding rects](#occluding-rects)                           | Supported                           | Supported                              | Not supported                                  | Not supported                                  |
+| [Extended model context](#uiupdate-model-context-extensions)  | Supported                           | Supported                              | [Supported*](#content-presentation)            | [Supported*](#content-presentation)            |
+| [WebMCP](#webmcp)                                             | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [Extended message sending](#uimessage-extensions)             | Supported                           | Supported                              | [Supported*](#prompt-target-and-send-behavior) | [Supported*](#prompt-target-and-send-behavior) |
+| [Annotations](#annotations)                                   | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [File opening](#opening-local-files)                          | Supported                           | Not supported                          | Not supported                                  | Not supported                                  |
+| [Composer at-mentions](#composer-at-mentions)                 | Supported                           | Supported                              | [Supported*](#search-tool)                     | [Supported*](#search-tool)                     |
+| [Extended forms](#openai-form-elicitation)                    | Supported                           | [Supported*](#openai-form-elicitation) | Not supported                                  | Not supported                                  |
 
 ## Server Capabilities
 
@@ -59,10 +59,10 @@ ChatGPT uses the first available icon in this order.
 
 ### Tab Label
 
-On Desktop and Web, each MCP App can customize its tab label.
+On Desktop and Web, each MCP App instance can customize its tab label.
 
 - A nonempty `document.title` overrides the [tool title](#title) or, for Desktop file tabs, the filename.
-- A favicon (`<link rel="icon">`) overrides the [default icon](#icon) if it loads.
+- A favicon (`<link rel="icon">`) overrides the [default icon](#icon).
 
 ## MCP App Entrypoints
 
@@ -70,9 +70,10 @@ Normally, [MCP Apps](https://github.com/modelcontextprotocol/ext-apps/blob/main/
 
 MCP Apps can define these entrypoint types:
 
-- Global: Available in the primary sidebar navigation.
-- Thread: Available as a content tab within a thread.
-- File: File extension handler to render matching files referenced from any part of any thread.
+- [Global](#global-entrypoint): Available in the primary sidebar navigation.
+- [Thread](#thread-entrypoint): Available as a content tab within a thread.
+- [Deep link](#deep-link-entrypoint): Opens matching HTTP or HTTPS links in the app.
+- [File](#file-extension-entrypoint): File extension handler to render matching files referenced from any part of any thread.
 
 Entrypoints are registered by adding one or more entries to `_meta["openai/ui"]["entrypoints"]`, as defined below.
 
@@ -128,12 +129,11 @@ interface GlobalEntrypoint {
 
 #### Deep Links
 
-Deep links navigate directly to a particular page within a global entrypoint.
+App-relative deep links open a page within a global entrypoint. For ordinary website links, see [Deep Link Entrypoint](#deep-link-entrypoint).
 
 ##### Behavior Details
 
-- On Desktop: use the `codex` URI scheme.
-- On iOS: use the `chatgpt` URI scheme.
+- Desktop uses the `codex` URI scheme. iOS and Android use `chatgpt`.
 - URI format:
   - `{scheme}://plugins/{pluginId}@{marketplace}/app/{toolName}?path={encodedAppRelativePath}`
     - `pluginId`
@@ -148,7 +148,11 @@ Deep links navigate directly to a particular page within a global entrypoint.
       - The complete app-relative URL, including any query string, MUST be percent-encoded as the `path` query value.
       - The decoded app-relative URL MUST begin with `/` and MUST NOT contain a fragment.
       - If `path` is omitted, the app-relative URL defaults to `/`.
-- MCP Apps receive the specified app-relative URL in `hostContext["openai/deepLink"]` during initialization and through subsequent `ui/notifications/host-context-changed` notifications, following [MCP Apps host-context update semantics](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx#L1461-L1471).
+- The opening URL is available in `hostContext["openai/deepLink"].url` during initialization.
+- On Desktop and web, links that change the open app’s URL send `openai/notifications/navigate` with the app-relative URL in `params.url`.
+- On iOS and Android, subsequent links update `openai/deepLink` through `ui/notifications/host-context-changed`.
+
+> **Deprecated:** Desktop and web also send host-context updates for compatibility. Apps that handle both events can navigate twice for the same link.
 
 Web link format:
 
@@ -167,10 +171,10 @@ interface DeepLinkHostState {
 
 ##### Examples
 
-Deep link with two query parameters:
+This link opens the sculpted dial in Bits & Bolts.
 
 ```text
-codex://plugins/bits-and-bolts/app/cad.browse?path=%2Fparts%3Ftag%3Dbolt%26sort%3Dasc
+codex://plugins/bits-and-bolts/app/cad.browse?path=%2Fparts%2Fpart_agent_dial
 ```
 
 MCP App `initialize` result:
@@ -185,28 +189,24 @@ MCP App `initialize` result:
     "hostCapabilities": {},
     "hostContext": {
       "openai/deepLink": {
-        "url": "/parts?tag=bolt&sort=asc"
+        "url": "/parts/part_agent_dial"
       }
     }
   }
 }
 ```
 
-Notification when the user clicks a deep link to a different page:
+A second link opens the joystick cap in the same app on Desktop or web.
 
 ```text
-codex://plugins/bits-and-bolts/app/cad.browse?path=%2Fparts%2Fhex-bolt
+codex://plugins/bits-and-bolts/app/cad.browse?path=%2Fparts%2Fpart_joystick
 ```
 
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "ui/notifications/host-context-changed",
-  "params": {
-    "openai/deepLink": {
-      "url": "/parts/hex-bolt"
-    }
-  }
+  "method": "openai/notifications/navigate",
+  "params": { "url": "/parts/part_joystick" }
 }
 ```
 
@@ -254,6 +254,129 @@ interface ThreadEntrypoint {
   }
 }
 ```
+
+### Deep Link Entrypoint
+
+On Desktop, a `deepLink` entrypoint opens matching HTTP or HTTPS links clicked in local threads. The host passes the full URL to the tool, including the query and fragment.
+
+![A joystick cap link in chat opens the part in a Bits & Bolts tab](resources/deep-link-entrypoint.png)
+
+Each [URL pattern](https://urlpattern.spec.whatwg.org/) MUST use HTTP or HTTPS with a fully qualified hostname, optionally prefixed by `*.`. Desktop ignores IP addresses, `localhost` and other hostname wildcards. Tools on the same server SHOULD avoid overlapping patterns. The tool MUST accept `DeepLinkInput`.
+
+#### Server Verification
+
+A site can authorize an app to open matching links without a prompt. Desktop reads `/.well-known/openai-deep-link-association.json` over HTTPS from the pattern’s hostname, omitting the leading `*.` for wildcard patterns.
+
+For example, `https://*.example.com/doc/*` uses `https://example.com/.well-known/openai-deep-link-association.json`.
+
+```json
+{
+  "targets": [
+    { "mcpUrl": "https://mcp.example.com/acme/mcp" },
+    { "appId": "asdk_app_0123456789abcdef0123456789abcdef" }
+  ]
+}
+```
+
+Each target identifies a hosted connector by `appId` or a direct HTTP server by `mcpUrl`.
+
+`mcpUrl` MUST contain only the server’s origin and an optional case-sensitive path. An origin alone matches every endpoint on that origin. A path ending in `/` matches a prefix. Other paths match exactly. Hosts without access to the endpoint path can verify only origin-wide targets.
+
+#### Behavior Details
+
+Desktop checks matching entrypoints in this order. **Allow once** applies to the current link. **Always allow** saves the viewer for future links from that origin.
+
+```mermaid
+flowchart TD
+    M{Any matching entrypoints?}
+    M -->|No| D[Open the link normally]
+    M -->|Yes| A{Saved viewer matches?}
+    A -->|Yes| T{Matching open tab?}
+    A -->|No| B{Site-verified match?}
+    B -->|Yes, use the first| T
+    B -->|No| C[Ask to open the first matching app]
+    C -->|Decline| D
+    C -->|Allow| F[Open a new tab]
+    T -->|No| F
+    T -->|Yes| E[Reuse the most recently focused match]
+```
+
+#### Schema
+
+```ts
+interface DeepLinkEntrypoint {
+  type: "deepLink";
+  patterns: string[];
+}
+
+interface DeepLinkInput {
+  url: string;
+}
+```
+
+#### Examples
+
+`tools/list` response item
+
+```json
+{
+  "name": "docs.open",
+  "inputSchema": {
+    "type": "object",
+    "properties": { "url": { "type": "string" } },
+    "required": ["url"]
+  },
+  "_meta": {
+    "ui": { "resourceUri": "ui://docs/viewer" },
+    "openai/ui": {
+      "entrypoints": [
+        { "type": "deepLink", "patterns": ["https://docs.example.com/doc/*"] }
+      ]
+    }
+  }
+}
+```
+
+Clicking a matching link produces this request.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "docs.open",
+    "arguments": { "url": "https://docs.example.com/doc/42?view=full#notes" }
+  }
+}
+```
+
+#### Tab Reuse
+
+Desktop checks the selected tool’s open tabs in the current conversation. Each tab can replace its preferred URL patterns with `openai/deepLink/setReusePatterns`. An empty array clears them.
+
+For example, the tab that opened document 42 asks to handle links to that document.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "openai/deepLink/setReusePatterns",
+  "params": { "preferred": ["https://docs.example.com/doc/42"] }
+}
+```
+
+The user clicks a link to the comments on document 42. If the user chose **Always allow** or the site verified the app, Desktop focuses the tab and sends it the full URL.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "openai/notifications/deepLink",
+  "params": { "url": "https://docs.example.com/doc/42?view=full#comments" }
+}
+```
+
+A link to document 43 matches the app’s `/doc/*` entrypoint but misses this tab’s pattern. If no other tab matches, Desktop calls `docs.open` to open a new tab.
 
 ### File Extension Entrypoint
 
@@ -624,9 +747,8 @@ Servers MUST accept `{}` for the read tool, and calls to it must be read-only. S
 
 #### Behavior Details
 
-- Hosted settings on Desktop and Web show only property items. Local Desktop settings, iOS and Android also show tool actions.
 - Fields omitted from `layout` appear in an "Other settings" group after the listed groups.
-- Each tool action button displays the [tool title](#title).
+- Each tool action button displays the [tool title](#title). On Desktop and web, the selected account must be able to run the tool without additional input.
 - Selecting a regular tool shows its response text. Selecting an MCP App tool opens the app.
 
 #### Schema
@@ -680,8 +802,6 @@ interface SettingsGroup {
         kind: "tool";
         /** Same-server tool accepting {}. */
         tool: string;
-        /** @deprecated Set the title on the referenced MCP tool. Hosts ignore this field. */
-        title?: string;
         description?: string;
       }
   )[];
@@ -1286,6 +1406,16 @@ Request opening a new editable draft:
   }
 }
 ```
+
+## Annotations
+
+MCP Apps support the [Browser Annotation API](https://learn.chatgpt.com/docs/annotations-extensibility), which provides a built-in way for users to annotate HTML elements in your app and share them as context.
+
+![A comment on the joystick cap in Bits & Bolts](resources/annotations.png)
+
+### Behavior Details
+
+- Custom controls, custom surfaces and advanced mode are unavailable.
 
 ## Opening Local Files
 

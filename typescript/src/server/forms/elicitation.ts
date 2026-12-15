@@ -18,10 +18,10 @@ export type OpenAIFormRequestParams = Omit<
   ElicitRequestFormParams,
   "mode" | "requestedSchema"
 > & {
-  mode: "form";
+  mode?: "form";
   requestedSchema: OpenAIForm;
 };
-export type OpenAIElicitInput = (
+export type OpenAIElicitInputLegacy = (
   context: ServerContext,
   params: OpenAIFormRequestParams,
   options?: RequestOptions,
@@ -39,7 +39,9 @@ const OpenAIFormClientCapabilitiesSchema = z.object({
   }),
 });
 
-export function createElicitInput(server: McpServer): OpenAIElicitInput {
+export function createElicitInputLegacy(
+  server: McpServer,
+): OpenAIElicitInputLegacy {
   return async (context, params, options): Promise<OpenAIFormResult> => {
     const envelope = RequestEnvelopeSchema.parse(context.mcpReq.envelope ?? {});
     const protocolVersion =
@@ -62,7 +64,7 @@ export function createElicitInput(server: McpServer): OpenAIElicitInput {
     const result = await context.mcpReq.send(
       {
         method: OPENAI_ELICITATION_METHOD,
-        params: { ...params, requestedSchema },
+        params: { ...params, mode: "form", requestedSchema },
       },
       OpenAIFormResultSchema,
       options,

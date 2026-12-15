@@ -2,14 +2,14 @@ export * from "../index.js";
 export { OpenAIExtensions } from "./extensions.js";
 export { createSettings } from "./settings.js";
 export { createMentions } from "./mentions.js";
-export { createElicitInput } from "./forms/elicitation.js";
+export { createElicitInputLegacy } from "./forms/elicitation.js";
 export {
   type OpenAISettings,
   type OpenAISettingsRegistration,
   type OpenAISettingsField,
 } from "./settings.js";
 export type {
-  OpenAIElicitInput,
+  OpenAIElicitInputLegacy,
   OpenAIFormRequestParams,
 } from "./forms/elicitation.js";
 export {

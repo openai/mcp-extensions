@@ -1,8 +1,13 @@
+export type {
+  OpenAIAnnotation,
+  OpenAIAnnotationOptions,
+} from "./annotations.js";
 export {
   installToolCallLogger,
   type ToolCallLoggerOptions,
 } from "./tool-call-logger.js";
 export {
+  OPENAI_NAVIGATE_METHOD,
   OpenAIExtensions,
   OPENAI_OCCLUDING_RECTS_KEY,
   OpenAIOccludingRectsSchema,
@@ -16,11 +21,18 @@ export {
 } from "./files.js";
 export { OPENAI_RESOURCE_METADATA_KEY } from "../shared/resources.js";
 export {
+  OpenAIDeepLinkEntrypointInputSchema,
+  type OpenAIDeepLinkEntrypointInput,
+} from "../shared/deep-link-entrypoint.js";
+export {
   OpenAIFileEntrypointInputSchema,
   type OpenAIFileEntrypointInput,
 } from "../shared/file-entrypoint.js";
 export {
   OPENAI_DEEP_LINK_KEY,
+  OPENAI_DEEP_LINK_SET_REUSE_PATTERNS_METHOD,
+  OpenAIDeepLinkSetReusePatternsParamsSchema,
+  type OpenAIDeepLinkSetReusePatternsParams,
   OpenAIDeepLinkHostStateSchema,
   type OpenAIDeepLink,
   type OpenAIDeepLinkHostState,

@@ -53,15 +53,15 @@ test("settings and mention search work through the MCP client/server boundary", 
     client.getServerCapabilities()?.experimental?.["openai/settings"],
     { readTool: "settings.read", updateTool: "settings.update" },
   );
+  assert.deepEqual(
+    client.getServerCapabilities()?.experimental?.["openai/mentions"],
+    { searchTool: "search_mentions" },
+  );
   const tools = (await client.listTools()).tools;
   assert.equal(
     tools.find((tool) => tool.name === "settings.read")?.annotations
       ?.readOnlyHint,
     true,
-  );
-  assert.deepEqual(
-    tools.find((tool) => tool.name === "search_mentions")?._meta?.ui,
-    { visibility: ["app"] },
   );
   const read = await client.callTool({ name: "settings.read", arguments: {} });
   assert.deepEqual(
@@ -91,16 +91,7 @@ test("settings and mention search work through the MCP client/server boundary", 
   assert.deepEqual(mentions.structuredContent, {
     items: [{ type: "resource_link", uri: "cad://bolt", name: "bolt" }],
   });
-  extensions.mentions.setHandler(() => ({ items: [] }));
-  assert.deepEqual(
-    (
-      await client.callTool({
-        name: "search_mentions",
-        arguments: { query: "bolt" },
-      })
-    ).structuredContent,
-    { items: [] },
-  );
+  assert.throws(() => extensions.mentions.setHandler(() => ({ items: [] })));
   assert.throws(
     () =>
       extensions.settings.register({
