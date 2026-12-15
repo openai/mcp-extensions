@@ -8,7 +8,7 @@ Older desktop versions may lack the Extensions APIs your app needs. For apps usi
 
 Use this minimum version for desktop only. Check ChatGPT's advertised capabilities for individual features, and update compatibility checks when the APIs your app uses change or are deprecated.
 
-For example, see how Bits & Bolts [checks the desktop version](../plugins/bits-and-bolts/src/app/controller.ts#L1482) before enabling the app.
+For example, see how Bits & Bolts [checks the desktop version](../plugins/bits-and-bolts/src/app/controller.ts#L1486) before enabling the app.
 
 ## MCP App discovery
 
@@ -46,7 +46,7 @@ Set `preferredDisplayMode` and `availableDisplayModes` in your [resource metadat
 
 Prefer `fullscreen` for most interactive apps, especially those that should remain open across conversation turns. Use `inline` sparingly for brief interactions, such as a visualization, confirmation, or one-time action.
 
-For example, see how Bits & Bolts shows a single part inline and opens the full Parts Tray in fullscreen when the user selects [**View library**](../plugins/bits-and-bolts/src/app/controller.ts#L1277).
+For example, see how Bits & Bolts shows a single part inline and opens the full Parts Tray in fullscreen when the user selects [**View library**](../plugins/bits-and-bolts/src/app/controller.ts#L1281).
 
 ### Host styles
 

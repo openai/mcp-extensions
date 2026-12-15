@@ -104,7 +104,8 @@ export async function initializeCatalog(): Promise<Array<CadPart>> {
         seed.id !== "part_studio_microphone" &&
         seed.id !== "part_micro_controller" &&
         seed.id !== "part_waveform_display"
-      ) return existing;
+      )
+        return existing;
       const bytes = await readFile(
         new URL(`../assets/models/${seed.assetPath}`, import.meta.url),
       );
@@ -137,9 +138,11 @@ export async function initializeCatalog(): Promise<Array<CadPart>> {
       await writeFile(`${storagePath}.next`, bytes);
       await rename(`${storagePath}.next`, storagePath);
       return {
-        description: seed.tags.includes("codex-micro") && seed.id !== "part_micro_controller"
-          ? `${seed.name}. Recreated in Blender from official product photos. Estimated dimensions; not fit-verified for manufacturing.`
-          : `${seed.name}. Reference geometry, not fit-verified for manufacturing.`,
+        description:
+          seed.tags.includes("codex-micro") &&
+          seed.id !== "part_micro_controller"
+            ? `${seed.name}. Recreated in Blender from official product photos. Estimated dimensions; not fit-verified for manufacturing.`
+            : `${seed.name}. Reference geometry, not fit-verified for manufacturing.`,
         fileName: seed.fileName,
         format: "stl",
         id: seed.id,

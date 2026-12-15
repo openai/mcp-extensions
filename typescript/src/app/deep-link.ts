@@ -25,7 +25,7 @@ export type OpenAIDeepLinkSetReusePatternsParams = z.infer<
 >;
 
 export const OpenAIDeepLinkHostStateSchema = z.object({
-  url: z.string().regex(/^\/(?![\/\\])[^#]*$/),
+  url: z.string().regex(/^\/(?![/\\])[^#]*$/),
 });
 
 export type OpenAIDeepLinkHostState = z.infer<

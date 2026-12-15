@@ -15,7 +15,8 @@ const optionSchema =
   TitledSingleSelectEnumSchemaSchema.shape.oneOf.element.extend({
     "x-openai-thumbnail": IconSchema.refine(
       ({ src }) =>
-        (/^https:\/\//i.test(src) && thumbnailUrlSchema.safeParse(src).success) ||
+        (/^https:\/\//i.test(src) &&
+          thumbnailUrlSchema.safeParse(src).success) ||
         /^data:image\/[^,]+;base64,./i.test(src),
       "Form thumbnail requires HTTPS or a base64 image data URI",
     ).optional(),

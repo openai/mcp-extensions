@@ -29,7 +29,9 @@ export function createMentions(
   return {
     setHandler: (handler, { searchHint } = {}) => {
       if (server.server.transport) {
-        throw new Error("Register mention search before connecting the server.");
+        throw new Error(
+          "Register mention search before connecting the server.",
+        );
       }
       const capability = OpenAIMentionsCapabilitySchema.parse({
         searchTool: "search_mentions",

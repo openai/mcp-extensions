@@ -46,7 +46,9 @@ export const OpenAIResourceFormFieldSchema = z
     }
   });
 
-export type OpenAIResourceFormField = z.infer<typeof OpenAIResourceFormFieldSchema>;
+export type OpenAIResourceFormField = z.infer<
+  typeof OpenAIResourceFormFieldSchema
+>;
 
 export function usesOnlyOptions(
   options: readonly { uri: string }[],

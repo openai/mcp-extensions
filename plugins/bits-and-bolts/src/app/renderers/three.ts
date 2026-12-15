@@ -121,13 +121,11 @@ export function createRenderer({
           renderer = nextRenderer;
           container.append(renderer.domElement);
         }
-        const candidate = mountScene(
-          container,
-          renderer,
-          environment!,
-          next,
-          { defaultView: "isometric", units: "mm", showGrid: true },
-        );
+        const candidate = mountScene(container, renderer, environment!, next, {
+          defaultView: "isometric",
+          units: "mm",
+          showGrid: true,
+        });
         try {
           await candidate.ready;
         } catch (error) {

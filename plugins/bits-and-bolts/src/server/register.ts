@@ -574,9 +574,21 @@ export function registerCadServer({
               { const: "TPU", title: "TPU", description: "Flexible grips" },
             ],
           },
-          widthMm: { type: "number", title: "Maximum width (mm)", minimum: 0.01 },
-          depthMm: { type: "number", title: "Maximum depth (mm)", minimum: 0.01 },
-          heightMm: { type: "number", title: "Maximum height (mm)", minimum: 0.01 },
+          widthMm: {
+            type: "number",
+            title: "Maximum width (mm)",
+            minimum: 0.01,
+          },
+          depthMm: {
+            type: "number",
+            title: "Maximum depth (mm)",
+            minimum: 0.01,
+          },
+          heightMm: {
+            type: "number",
+            title: "Maximum height (mm)",
+            minimum: 0.01,
+          },
           requirements: {
             type: "array",
             title: "Design requirements",

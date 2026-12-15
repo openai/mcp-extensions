@@ -1,4 +1,3 @@
-
 declare const __LOCAL_FILESYSTEM__: boolean;
 
 type Guide = { target: string; text: string };
@@ -160,9 +159,7 @@ export function createExtensionsWalkthrough({
         {
           title: "Titles and supported content",
           open: () =>
-            partGuide(
-              "Select a part to share its snapshot and add a comment.",
-            ),
+            partGuide("Select a part to share its snapshot and add a comment."),
         },
         {
           title: "Structured content",

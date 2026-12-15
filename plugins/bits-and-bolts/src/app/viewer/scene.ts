@@ -229,7 +229,8 @@ export function mountScene(
   }
 
   function positionTarget(mesh: Mesh, target: HTMLElement) {
-    const center = mesh.geometry.boundingSphere?.center.clone() ?? new Vector3();
+    const center =
+      mesh.geometry.boundingSphere?.center.clone() ?? new Vector3();
     mesh.localToWorld(center).project(camera);
     target.style.left = `${(center.x + 1) * 50}%`;
     target.style.top = `${(1 - center.y) * 50}%`;
@@ -567,8 +568,10 @@ function componentName(mesh: Mesh): string {
   const name = mesh.userData.name ?? mesh.parent?.userData.name;
   if (typeof name !== "string") return mesh.name;
   const label = name.replace(/(?:\.\d+)? display$/, "");
-  if (/^(Microphone (block|shell)|Acoustic felt)$/.test(label)) return "Microphone";
-  if (/^(Display housing|Waveform screen)$/.test(label)) return "Waveform display";
+  if (/^(Microphone (block|shell)|Acoustic felt)$/.test(label))
+    return "Microphone";
+  if (/^(Display housing|Waveform screen)$/.test(label))
+    return "Waveform display";
   if (label === "Joystick rubber cap") return "Joystick cap";
   if (/^(approve|codex|fast|microphone|reject|worktree) solid$/.test(label)) {
     return label[0].toUpperCase() + label.slice(1, -6) + " keycap";

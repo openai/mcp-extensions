@@ -878,7 +878,7 @@ export function startApp() {
       // Older Desktop versions advertise deep links without supporting tab reuse.
       void openai.deepLink
         .setReusePatterns?.({ preferred: [partPattern] })
-        .catch((error) => console.debug("Part tab reuse unavailable", error));
+        .catch(() => undefined);
     }
     if (data.localFilesystem !== undefined)
       localFilesystem = data.localFilesystem;
@@ -1122,8 +1122,12 @@ export function startApp() {
   });
   $("retry-library").onclick = act(loadCatalog);
   $("search").oninput = renderLibrary;
-  async function startConversation(prompt: string, parts: PublicCadPart[] = []) {
-    if (!openai.message) throw Error("This host does not support app messages.");
+  async function startConversation(
+    prompt: string,
+    parts: PublicCadPart[] = [],
+  ) {
+    if (!openai.message)
+      throw Error("This host does not support app messages.");
     const result = await openai.message.send({
       role: "user",
       content: [{ type: "text", text: prompt }, ...parts.map(partLink)],

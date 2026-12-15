@@ -25,9 +25,7 @@ const nativeSettingsFieldSchema = z
   .refine((field) => field.enum === undefined || field.type === "string");
 
 /** Native fields use Zod for validation and typed properties for presentation. */
-export interface OpenAISettingsField<
-  Schema extends z4.$ZodType = z4.$ZodType,
-> {
+export interface OpenAISettingsField<Schema extends z4.$ZodType = z4.$ZodType> {
   schema: Schema;
   title: string;
   description?: string;
@@ -41,7 +39,10 @@ type SettingsValues<Fields extends SettingsFields> = {
   >;
 };
 
-type RegistrationGroup<Key extends string> = Omit<OpenAISettingsGroup<Key>, "items"> & {
+type RegistrationGroup<Key extends string> = Omit<
+  OpenAISettingsGroup<Key>,
+  "items"
+> & {
   items: Readonly<OpenAISettingsGroup<Key>["items"]>;
 };
 
