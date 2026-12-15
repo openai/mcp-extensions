@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.0
+<a name="030"></a>
+
+## 0.3.0 — 2026-12-15
 
 ### Spec changes
 
