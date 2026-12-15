@@ -1,6 +1,6 @@
-import { ToolSchema } from "@modelcontextprotocol/core";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import * as z4 from "zod/v4/core";
 
 import {
   OPENAI_SETTINGS_CAPABILITY_KEY,
@@ -8,7 +8,7 @@ import {
   OpenAISettingsReadResultSchema,
   OpenAISettingsUpdateResultSchema,
   type OpenAISettingsCapability,
-  type OpenAISettingsLayoutItem,
+  type OpenAISettingsGroup,
 } from "../shared/settings.js";
 
 import { NonBlankStringSchema } from "../shared/strings.js";
@@ -25,7 +25,9 @@ const nativeSettingsFieldSchema = z
   .refine((field) => field.enum === undefined || field.type === "string");
 
 /** Native fields use Zod for validation and typed properties for presentation. */
-export interface OpenAISettingsField<Schema extends z.ZodType = z.ZodType> {
+export interface OpenAISettingsField<
+  Schema extends z4.$ZodType = z4.$ZodType,
+> {
   schema: Schema;
   title: string;
   description?: string;
@@ -34,9 +36,13 @@ export interface OpenAISettingsField<Schema extends z.ZodType = z.ZodType> {
 type SettingsFields = Record<string, OpenAISettingsField>;
 type SettingsValues<Fields extends SettingsFields> = {
   -readonly [Key in keyof Fields]-?: Exclude<
-    z.output<Fields[Key]["schema"]>,
+    z4.output<Fields[Key]["schema"]>,
     undefined
   >;
+};
+
+type RegistrationGroup<Key extends string> = Omit<OpenAISettingsGroup<Key>, "items"> & {
+  items: Readonly<OpenAISettingsGroup<Key>["items"]>;
 };
 
 export interface OpenAISettingsRegistration<Fields extends SettingsFields> {
@@ -51,7 +57,7 @@ export interface OpenAISettingsRegistration<Fields extends SettingsFields> {
    */
   fields: Fields;
   /** Keys refer to fields. Omitted fields appear in "Other settings" below the layout. */
-  layout?: readonly OpenAISettingsLayoutItem<NoInfer<keyof Fields & string>>[];
+  layout?: readonly RegistrationGroup<NoInfer<keyof Fields & string>>[];
   /**
    * Authorize using the request context and read without mutations. Return all
    * effective values, applying server-owned defaults for settings not yet saved.
@@ -114,21 +120,25 @@ export function createSettings(
       // Each entry preserves its original Zod type; metadata changes only presentation.
       const shape = Object.fromEntries(
         Object.entries(options.fields).map(([name, field]) => {
-          return [
-            name,
-            field.schema.meta({
-              ...field.schema.meta(),
-              title: field.title,
-              description: field.description,
-            }),
-          ];
+          if (!(field.schema instanceof z4.$ZodType)) {
+            throw new Error(`Setting ${name} requires a Zod schema.`);
+          }
+          const schema = z4.util.clone(field.schema);
+          z4.globalRegistry.add(schema, {
+            ...z4.globalRegistry.get(field.schema),
+            title: field.title,
+            description: field.description,
+          });
+          return [name, schema] as const;
         }),
-      ) as { [Key in keyof Fields]: Fields[Key]["schema"] };
-      const valuesSchema = z.strictObject(shape).required();
-      const schema = ToolSchema.shape.inputSchema.parse(
-        z.toJSONSchema(valuesSchema),
       );
-      for (const [name, property] of Object.entries(schema.properties ?? {})) {
+      const valuesSchema = z.strictObject(shape).required();
+      const { schema, layout } = OpenAISettingsReadResultSchema.parse({
+        schema: z4.toJSONSchema(valuesSchema),
+        layout: options.layout,
+        values: {},
+      });
+      for (const [name, property] of Object.entries(schema.properties)) {
         OpenAISettingsFieldPresentationSchema.parse(property);
         if (!nativeSettingsFieldSchema.safeParse(property).success) {
           throw new Error(
@@ -145,11 +155,6 @@ export function createSettings(
           );
         }
       }
-      const { layout } = OpenAISettingsReadResultSchema.parse({
-        schema,
-        layout: options.layout,
-        values: {},
-      });
       // Cross-field rules require complete settings and are checked by the update handler.
       const setSchema = z
         .strictObject(shape)
@@ -163,9 +168,10 @@ export function createSettings(
         readTool,
         {
           inputSchema: z.strictObject({}),
-          outputSchema: OpenAISettingsReadResultSchema.safeExtend({
-            values: valuesSchema,
-          }),
+          // Use Core's JSON Schema processors for both Zod and Zod Mini fields.
+          outputSchema: z4.toJSONSchema(
+            OpenAISettingsReadResultSchema.safeExtend({ values: valuesSchema }),
+          ),
           annotations: { readOnlyHint: true },
         },
         async (_args, context) => ({
@@ -173,7 +179,7 @@ export function createSettings(
           structuredContent: {
             schema,
             ...(layout === undefined ? {} : { layout }),
-            values: valuesSchema.parse(await options.read(context)),
+            values: z4.parse(valuesSchema, await options.read(context)),
           },
         }),
       );
@@ -181,16 +187,19 @@ export function createSettings(
         server.registerTool(
           updateTool,
           {
-            inputSchema: z.strictObject({ set: setSchema }),
-            outputSchema: OpenAISettingsUpdateResultSchema.extend({
-              values: valuesSchema,
+            inputSchema: z4.toJSONSchema(z.strictObject({ set: setSchema }), {
+              io: "input",
             }),
+            outputSchema: z4.toJSONSchema(
+              OpenAISettingsUpdateResultSchema.extend({ values: valuesSchema }),
+            ),
           },
           async ({ set }, context) => ({
             content: [],
             // The MCP SDK validated set against the partial form of this same schema.
             structuredContent: {
-              values: valuesSchema.parse(
+              values: z4.parse(
+                valuesSchema,
                 await options.update(
                   set as Partial<SettingsValues<Fields>>,
                   context,

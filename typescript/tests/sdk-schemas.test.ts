@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  OpenAIDeepLinkEntrypointInputSchema,
   OpenAIUiToolMetadataSchema,
   OpenAIFormSchema,
   createOpenAIFormContentSchema,
@@ -11,17 +12,20 @@ import { requestedFormSchema } from "../src/shared/forms/schema.js";
 test("completed forms check required fields and submit actions", () => {
   const form = {
     type: "object",
-    properties: { mode: { type: "string", enum: ["once", "always"] } },
+    properties: { mode: { type: "string", enum: ["", "always"] } },
     "x-openai-accept-options-property": "mode",
   };
-  assert.deepEqual(requestedFormSchema.parse(form), form);
+  const parsed = requestedFormSchema.parse(form);
+  assert.deepEqual(parsed, form);
+  const answers = createOpenAIFormContentSchema(parsed);
+  assert.deepEqual(answers.parse({ mode: "" }), { mode: "" });
+  assert.deepEqual(answers.parse({}), {});
   assert.equal(
     requestedFormSchema.safeParse({ ...form, required: ["typo"] }).success,
     false,
   );
   for (const options of [
     { enum: ["once", "once"] },
-    { enum: [""] },
     {
       oneOf: [
         { const: "once", title: "A" },
@@ -37,17 +41,54 @@ test("completed forms check required fields and submit actions", () => {
   }
 });
 
-test("global entrypoints preserve quick actions", () => {
-  const entry = {
-    type: "global",
-    quickAction: {
-      title: "Choose a part",
-      icons: [{ src: "https://example.com/part.svg" }],
-      target: { type: "tool", name: "cad.pickFile" },
-    },
+test("URL entrypoints preserve patterns and the full clicked URL", () => {
+  const metadata = {
+    entrypoints: [
+      { type: "deepLink", patterns: ["https://docs.example.com/doc/*"] },
+    ],
   };
+  assert.deepEqual(OpenAIUiToolMetadataSchema.parse(metadata), metadata);
+  const input = { url: "https://docs.example.com/doc/42?view=full#notes" };
+  assert.deepEqual(OpenAIDeepLinkEntrypointInputSchema.parse(input), input);
+  assert.throws(() =>
+    OpenAIDeepLinkEntrypointInputSchema.parse({ url: "/doc/42" }),
+  );
+});
+
+test("global entrypoints reject quick actions", () => {
+  const entry = { type: "global" };
   const metadata = { entrypoints: [entry] };
   assert.deepEqual(OpenAIUiToolMetadataSchema.parse(metadata), metadata);
+  assert.throws(() =>
+    OpenAIUiToolMetadataSchema.parse({
+      entrypoints: [{ ...entry, quickAction: {} }],
+    }),
+  );
+});
+
+test("deep links require HTTP or HTTPS", () => {
+  for (const pattern of ["ftp://example.com/*", "/doc/*"]) {
+    assert.throws(() =>
+      OpenAIUiToolMetadataSchema.parse({
+        entrypoints: [{ type: "deepLink", patterns: [pattern] }],
+      }),
+    );
+  }
+});
+
+test("resource pickers accept repeated URIs", () => {
+  const option = { uri: "reports://annual", name: "Report" };
+  const form = {
+    type: "object",
+    properties: {
+      report: {
+        type: "string",
+        format: "uri",
+        "x-openai-input": { type: "resource", options: [option, option] },
+      },
+    },
+  };
+  assert.deepEqual(OpenAIFormSchema.parse(form), form);
 });
 
 test("resource context tolerates unrelated metadata and rejects malformed paths", () => {
@@ -96,6 +137,46 @@ test("form answers enforce required fields, constraints, and supplied resource c
   assert.equal(missing.success, false);
   if (!missing.success)
     assert.ok(missing.error.issues.some((issue) => issue.path[0] === "name"));
+});
+
+test("form schemas remain composable", () => {
+  const form = OpenAIFormSchema.pick({ type: true, properties: true });
+  const input = { type: "object", properties: {} };
+  assert.deepEqual(form.parse(input), input);
+});
+
+test("forms reject removed aliases and insecure thumbnails", () => {
+  for (const field of [
+    {
+      type: "string",
+      format: "uri",
+      "x-openai-input": { type: "file", options: [] },
+    },
+    {
+      type: "string",
+      oneOf: [
+        {
+          const: "a",
+          title: "A",
+          "x-openai-preview": { src: "https://example.com/a" },
+        },
+      ],
+    },
+    {
+      type: "string",
+      oneOf: [
+        {
+          const: "a",
+          title: "A",
+          "x-openai-thumbnail": { src: "http://example.com/a" },
+        },
+      ],
+    },
+  ]) {
+    assert.throws(() =>
+      OpenAIFormSchema.parse({ type: "object", properties: { field } }),
+    );
+  }
 });
 
 test("form suggestions allow free input and resource selection modes remain distinct", () => {

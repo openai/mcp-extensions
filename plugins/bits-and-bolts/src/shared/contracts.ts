@@ -52,9 +52,19 @@ export const publicCadPartSchema = z.object({
   updatedAt: z.string(),
 });
 export type PublicCadPart = z.infer<typeof publicCadPartSchema>;
-export const cadPartMetadataSchema = publicCadPartSchema.omit({
-  previews: true,
+
+export const partLink = (part: PublicCadPart) => ({
+  type: "resource_link" as const,
+  uri: part.resourceUri,
+  name: part.fileName,
+  title: part.name,
+  description: part.format.toUpperCase(),
+  mimeType: "text/markdown",
 });
+
+export const cadPartMetadataSchema = publicCadPartSchema
+  .omit({ previews: true })
+  .extend({ url: z.url().optional() });
 export type CadPartMetadata = z.infer<typeof cadPartMetadataSchema>;
 
 export const partsResultSchema = z.object({

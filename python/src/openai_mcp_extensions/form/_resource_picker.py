@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from mcp_types import Resource
 from pydantic import JsonValue
-from typing_extensions import NotRequired, TypedDict, deprecated
+from typing_extensions import NotRequired, TypedDict
 
 OPENAI_INPUT_KEY = "x-openai-input"
 
@@ -17,10 +17,6 @@ class UserResourceOptions(TypedDict):
 
     kind: NotRequired[Literal["file", "directory"]]
     accept: NotRequired[list[str]]
-
-
-FileUserOptions = UserResourceOptions
-"""Deprecated: use UserResourceOptions instead."""
 
 
 def resource_input(
@@ -35,28 +31,8 @@ def resource_input(
     ``UserResourceOptions()`` to allow them. The field's type determines single or multiple
     selection.
     """
-    return _input("resource", options, selection, user_options)
-
-
-@deprecated("Use resource_input instead.", category=None)
-def file_input(
-    *,
-    options: Sequence[Resource] = (),
-    selection: Literal["implicit", "explicit"] | None = None,
-    user_options: UserResourceOptions | None = None,
-) -> dict[str, JsonValue]:
-    """Deprecated: use resource_input instead."""
-    return _input("file", options, selection, user_options)
-
-
-def _input(
-    input_type: Literal["resource", "file"],
-    options: Sequence[Resource],
-    selection: Literal["implicit", "explicit"] | None,
-    user_options: UserResourceOptions | None,
-) -> dict[str, JsonValue]:
     metadata: dict[str, Any] = {
-        "type": input_type,
+        "type": "resource",
         "options": [
             option.model_dump(mode="json", by_alias=True, exclude_none=True) for option in options
         ],

@@ -21,7 +21,6 @@ export function createRenderer({
   let retired: SceneApi | null = null;
   let disposed = false;
   let preparation: Promise<void> = Promise.resolve();
-  let selected = false;
   let lastCamera: Pick<
     RenderState,
     "camera" | "yaw" | "pitch" | "zoom"
@@ -36,7 +35,6 @@ export function createRenderer({
     api = null;
     model = null;
     if (renderer) renderer.domElement.hidden = true;
-    selected = false;
   };
   function cameraState() {
     if (!api) return lastCamera;
@@ -72,6 +70,9 @@ export function createRenderer({
     if (next.units !== undefined) api.setUnits(next.units);
   }
   return {
+    get model() {
+      return model;
+    },
     previews: renderCadPreviews,
     formats: ["stl", "3mf", "step", "stp"],
     cameras: ["isometric", "front", "top", "right", "back", "left", "bottom"],
@@ -126,10 +127,6 @@ export function createRenderer({
           environment!,
           next,
           { defaultView: "isometric", units: "mm", showGrid: true },
-          (selection) => {
-            selected = selection != null;
-            onChange({ selection });
-          },
         );
         try {
           await candidate.ready;
@@ -157,8 +154,8 @@ export function createRenderer({
       } finally {
         finish();
       }
-      api.subscribe(() => onChange({}));
-      onChange({});
+      api.subscribe(onChange);
+      onChange();
     },
     bounds() {
       if (!model) return { size: [0, 0, 0], assumedMillimeters: false };
@@ -182,10 +179,8 @@ export function createRenderer({
       api?.fit();
     },
     rotate() {
-      selected = false;
       model?.rotateX(Math.PI / 2);
       model?.updateMatrixWorld(true);
-      api?.clearSelection();
       api?.fit();
     },
     exportStl() {
@@ -201,19 +196,7 @@ export function createRenderer({
       if (!api) throw new Error("Open a model first.");
       return api.captureViews();
     },
-    capture() {
-      if (!api) throw new Error("Open a model first.");
-      const url = selected ? api.captureSelection() : api.captureView().dataUrl;
-      return {
-        data: url.split(",")[1],
-        mimeType: url.slice(5, url.indexOf(";")),
-      };
-    },
     clear,
-    clearSelection() {
-      selected = false;
-      api?.clearSelection();
-    },
     dispose() {
       disposed = true;
       clear();

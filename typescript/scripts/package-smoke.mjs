@@ -80,7 +80,9 @@ try {
       [
         "add",
         join(temporary, archive),
-        ...peers.map((peer) => `${peer}@${manifest.peerDependencies[peer]}`),
+        ...["zod", ...peers].map(
+          (peer) => `${peer}@${manifest.peerDependencies[peer]}`,
+        ),
         "--ignore-scripts",
       ],
       {

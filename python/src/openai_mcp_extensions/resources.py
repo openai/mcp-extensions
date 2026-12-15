@@ -12,7 +12,7 @@ OPENAI_RESOURCE_METADATA_KEY = "openai/resource"
 class OpenAIFileEntrypointFile(OpenAIModel):
     """A selected file supplied by an OpenAI file entrypoint."""
 
-    name: NonBlankString
+    name: str = Field(min_length=1)
     resource_uri: NonBlankString
 
 
@@ -25,7 +25,7 @@ class OpenAIFileEntrypointInput(OpenAIModel):
 class OpenAIResourceMetadata(OpenAIModel):
     """Host-owned resource context attached to a tool call."""
 
-    path: str
+    path: NonBlankString
 
 
 class OpenAIResourceToolCallMetadata(OpenAIModel):

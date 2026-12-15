@@ -7,26 +7,24 @@ const userOptionsSchema = z.object({
   kind: z.enum(["file", "directory"]).optional(),
   accept: z.array(z.string()).optional(),
 });
-const fileInputSchema = z.object({
-  type: z
-    .enum(["resource", "file"])
-    .describe('"file" is deprecated. Use "resource" instead.'),
+const resourceInputSchema = z.object({
+  type: z.literal("resource"),
   options: z.array(ResourceSchema),
   userOptions: userOptionsSchema.optional(),
   selection: z.enum(["explicit", "implicit"]).optional(),
 });
 const uriSchema = stringFieldSchema.extend({ format: z.literal("uri") });
-export const OpenAIFileFormFieldSchema = z
+export const OpenAIResourceFormFieldSchema = z
   .discriminatedUnion("type", [
     uriSchema.extend({
-      "x-openai-input": fileInputSchema.extend({
+      "x-openai-input": resourceInputSchema.extend({
         selection: z.never().optional(),
       }),
     }),
     z.object({
       ...arrayFieldShape,
       items: uriSchema,
-      "x-openai-input": fileInputSchema,
+      "x-openai-input": resourceInputSchema,
     }),
   ])
   .superRefine((field, context) => {
@@ -48,7 +46,7 @@ export const OpenAIFileFormFieldSchema = z
     }
   });
 
-export type OpenAIFileFormField = z.infer<typeof OpenAIFileFormFieldSchema>;
+export type OpenAIResourceFormField = z.infer<typeof OpenAIResourceFormFieldSchema>;
 
 export function usesOnlyOptions(
   options: readonly { uri: string }[],

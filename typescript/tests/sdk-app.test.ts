@@ -64,6 +64,7 @@ async function host(
     "resources/unsubscribe",
     "openai/resources/write",
     "openai/files/open",
+    "openai/deepLink/setReusePatterns",
     "ui/message",
     "ui/update-model-context",
   ]) {
@@ -324,8 +325,50 @@ test("fullscreen apps can distinguish missing, overlapping and clear host bounds
   assert.deepEqual(h.extensions.occludingRects, []);
 });
 
-test("host context notifications preserve clearing and normalize older deep links", async (t) => {
+test("deep link routing replaces patterns and delivers full URLs to active handlers", async (t) => {
+  const h = await host(t, { "openai/deepLink": {} });
+  const { deepLink } = h.extensions;
+  const preferred = ["https://:tenant.example.com/doc/42{/*}?"];
+  const url = "https://docs.example.com/doc/42?view=full#comments";
+  const received: string[] = [];
+  const remove = deepLink.onDeepLink((url) => {
+    received.push(url);
+    deepLink.onDeepLink((url) => {
+      received.push("later:" + url);
+    });
+  });
+  assert.ok(deepLink.setReusePatterns);
+  assert.deepEqual(await deepLink.setReusePatterns({ preferred }), {});
+  assert.equal(h.requests.at(-1)?.method, "openai/deepLink/setReusePatterns");
+  assert.deepEqual(h.requests.at(-1)?.params, { preferred });
+  for (let i = 0; i < 2; i++) {
+    const delivered = new Promise<void>((resolve) => {
+      const done = deepLink.onDeepLink(() => {
+        done();
+        resolve();
+      });
+    });
+    await h.notify("openai/notifications/deepLink", { url });
+    await delivered;
+    remove();
+  }
+  await deepLink.setReusePatterns({ preferred: [] });
+  assert.deepEqual(h.requests.at(-1)?.params, { preferred: [] });
+  assert.deepEqual(received, [url, "later:" + url]);
+});
+
+test("navigation delivers app-relative URLs", async (t) => {
   const h = await host(t);
+  const route = new Promise<string>((resolve) => {
+    h.extensions.onNavigate = ({ url }) => resolve(url);
+  });
+  await h.notify("openai/notifications/navigate", { url: "/parts/bolt" });
+  assert.equal(await route, "/parts/bolt");
+});
+
+test("host context notifications preserve clearing and ignore obsolete deep links", async (t) => {
+  const h = await host(t);
+  assert.equal(h.extensions.deepLink.setReusePatterns, undefined);
   assert.equal(h.extensions.deepLink.getCurrent(), undefined);
   await h.context({
     "openai/deepLink": { url: "/parts/bolt?view=mesh" },
@@ -345,9 +388,7 @@ test("host context notifications preserve clearing and normalize older deep link
     },
     "openai/modelContext": null,
   });
-  assert.deepEqual(h.extensions.deepLink.getCurrent(), {
-    url: "/parts/hex%20bolt?view=mesh",
-  });
+  assert.equal(h.extensions.deepLink.getCurrent(), undefined);
   assert.equal(h.extensions.modelContext!.getCurrent(), null);
   await h.context({
     "openai/deepLink": 1,

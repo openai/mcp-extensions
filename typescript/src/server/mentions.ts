@@ -14,7 +14,7 @@ export type OpenAIMentionSearchHandler = (
 ) => OpenAIMentionSearchResult | Promise<OpenAIMentionSearchResult>;
 /** Mention-search extensions exposed for one MCP server instance. */
 export type OpenAIMentions = {
-  /** Omitting searchHint clears it. Set or clear the hint before connecting. */
+  /** Register or replace the handler before connecting. Omitting searchHint clears it. */
   setHandler(
     handler: OpenAIMentionSearchHandler,
     options?: { searchHint?: string },
@@ -25,30 +25,22 @@ export function createMentions(
   server: Pick<McpServer, "registerTool" | "server">,
 ): OpenAIMentions {
   let mentionSearchHandler: OpenAIMentionSearchHandler | null = null;
-  let registeredHint: string | undefined;
 
   return {
     setHandler: (handler, { searchHint } = {}) => {
+      if (server.server.transport) {
+        throw new Error("Register mention search before connecting the server.");
+      }
       const capability = OpenAIMentionsCapabilitySchema.parse({
         searchTool: "search_mentions",
         ...(searchHint !== undefined && { searchHint }),
       });
       if (mentionSearchHandler == null) {
-        if (server.server.transport) {
-          throw new Error(
-            "Register mention search before connecting the server.",
-          );
-        }
         server.registerTool(
           "search_mentions",
           {
-            annotations: { readOnlyHint: true },
             inputSchema: OpenAIMentionSearchParamsSchema,
             outputSchema: OpenAIMentionSearchResultSchema,
-            _meta: {
-              "openai/extensions": { "mentions/search": {} },
-              ui: { visibility: ["app"] },
-            },
           },
           async (params, context) => ({
             content: [],
@@ -59,13 +51,10 @@ export function createMentions(
           }),
         );
       }
-      if (mentionSearchHandler == null || searchHint !== registeredHint) {
-        server.server.registerCapabilities({
-          extensions: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
-          experimental: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
-        });
-        registeredHint = capability.searchHint;
-      }
+      server.server.registerCapabilities({
+        extensions: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
+        experimental: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
+      });
       mentionSearchHandler = handler;
     },
   };

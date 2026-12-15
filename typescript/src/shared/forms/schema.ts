@@ -2,14 +2,17 @@ import { Validator } from "@cfworker/json-schema";
 import { z } from "zod";
 
 import { standardFieldSchemas } from "./fields.js";
-import { OpenAIFileFormFieldSchema, usesOnlyOptions } from "./file-picker.js";
+import {
+  OpenAIResourceFormFieldSchema,
+  usesOnlyOptions,
+} from "./resource-picker.js";
 
 /** Property whose choices are rendered as form accept actions. */
 export const OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY =
   "x-openai-accept-options-property";
 
 export const OpenAIFormFieldSchema = z.union([
-  OpenAIFileFormFieldSchema,
+  OpenAIResourceFormFieldSchema,
   ...standardFieldSchemas,
 ]);
 
@@ -68,11 +71,6 @@ export const requestedFormSchema = OpenAIFormSchema.superRefine(
       );
     } else if (new Set(values).size !== values.length) {
       issue(["properties", name], "Submit actions must have unique values");
-    } else if (!form.required?.includes(name) && values.includes("")) {
-      issue(
-        ["properties", name],
-        "Optional submit actions cannot use an empty value",
-      );
     }
   },
 );
@@ -139,7 +137,7 @@ export function createOpenAIFormContentSchema(form: OpenAIForm) {
         context.addIssue({
           code: "custom",
           path: [name],
-          message: "Invalid file selection",
+          message: "Invalid resource selection",
         });
       }
     }

@@ -7,7 +7,6 @@ export {
   OpenAISettingsCapabilitySchema,
   OpenAISettingsGroupSchema,
   OpenAISettingsPropertySchema,
-  OpenAISettingsLayoutItemSchema,
   OpenAISettingsToolSchema,
   OpenAISettingsFieldPresentationSchema,
   OpenAISettingsReadResultSchema,
@@ -15,7 +14,7 @@ export {
   OpenAISettingsUpdateResultSchema,
   type OpenAISettingsCapability,
   type OpenAISettingsGroup,
-  type OpenAISettingsLayoutItem,
+  type OpenAISettingsProperty,
   type OpenAISettingsTool,
   type OpenAISettingsFieldPresentation,
   type OpenAISettingsReadResult,
@@ -24,14 +23,18 @@ export {
 } from "./shared/settings.js";
 export { OPENAI_RESOURCE_METADATA_KEY } from "./shared/resources.js";
 export {
+  OpenAIDeepLinkEntrypointInputSchema,
+  type OpenAIDeepLinkEntrypointInput,
+} from "./shared/deep-link-entrypoint.js";
+export {
   OpenAIFileEntrypointInputSchema,
   type OpenAIFileEntrypointInput,
 } from "./shared/file-entrypoint.js";
 export type { OpenAIFormOption } from "./shared/forms/fields.js";
 export {
-  OpenAIFileFormFieldSchema,
-  type OpenAIFileFormField,
-} from "./shared/forms/file-picker.js";
+  OpenAIResourceFormFieldSchema,
+  type OpenAIResourceFormField,
+} from "./shared/forms/resource-picker.js";
 export {
   OPENAI_FORM_ACCEPT_OPTIONS_PROPERTY_KEY,
   createOpenAIFormContentSchema,
@@ -47,11 +50,9 @@ export {
   OpenAIMentionsCapabilitySchema,
   type OpenAIMentionsCapability,
   OpenAIMentionItemSchema,
-  OpenAIMentionResourceSchema,
   OpenAIMentionSearchParamsSchema,
   OpenAIMentionSearchResultSchema,
   type OpenAIMentionItem,
-  type OpenAIMentionResource,
   type OpenAIMentionSearchParams,
   type OpenAIMentionSearchResult,
 } from "./shared/mentions.js";
@@ -62,11 +63,9 @@ export {
 } from "./shared/resources.js";
 export {
   OpenAIUiEntrypointSchema,
-  OpenAIUiQuickActionSchema,
   OpenAIUiResourceMetadataSchema,
   OpenAIUiToolMetadataSchema,
   type OpenAIUiEntrypoint,
-  type OpenAIUiQuickAction,
   type OpenAIUiResourceMetadata,
   type OpenAIUiToolMetadata,
 } from "./shared/ui.js";

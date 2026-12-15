@@ -45,11 +45,6 @@ class OpenAISettingsTool(OpenAIStrictModel):
 
     kind: Literal["tool"] = "tool"
     tool: NonBlankString
-    title: NonBlankString | None = Field(
-        default=None,
-        deprecated="Set the title on the referenced MCP tool. Hosts ignore this field.",
-        exclude_if=lambda value: value is None,
-    )
     description: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -66,9 +61,6 @@ class OpenAISettingsGroup(OpenAIStrictModel):
     items: list[SettingsLayoutLeaf]
 
 
-OpenAISettingsLayoutItem = OpenAISettingsGroup
-
-
 class OpenAISettingsFieldPresentation(OpenAIStrictModel):
     title: NonBlankString
     description: str | None = None
@@ -76,29 +68,25 @@ class OpenAISettingsFieldPresentation(OpenAIStrictModel):
 
 class OpenAISettingsReadResult(OpenAIStrictModel):
     settings_schema: dict[str, JsonValue] = Field(alias="schema")
-    layout: list[OpenAISettingsLayoutItem] | None = None
+    layout: list[OpenAISettingsGroup] | None = None
     values: dict[str, JsonValue]
 
-    @field_validator("settings_schema")
-    @classmethod
-    def validate_object_root(cls, schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        if schema.get("type") != "object":
-            raise ValueError('Settings schema must have type "object".')
-        return schema
-
     @model_validator(mode="after")
-    def validate_layout_references(self) -> Self:
-        properties = self.settings_schema.get("properties", {})
+    def validate_schema_and_layout(self) -> Self:
+        properties = self.settings_schema.get("properties")
+        if self.settings_schema.get("type") != "object":
+            raise ValueError('Settings schema must have type "object".')
+        if not isinstance(properties, dict):
+            raise ValueError("Settings schema must include a properties object.")
+        required = self.settings_schema.get("required", [])
+        if not isinstance(required, list) or not all(isinstance(key, str) for key in required):
+            raise ValueError("Settings required must be an array of property names.")
         seen: set[str] = set()
         for item in self.layout or []:
             for entry in item.items:
                 if not isinstance(entry, OpenAISettingsProperty):
                     continue
-                if (
-                    not isinstance(properties, dict)
-                    or entry.property not in properties
-                    or entry.property in seen
-                ):
+                if entry.property not in properties or entry.property in seen:
                     raise ValueError(f"Unknown or duplicate settings key: {entry.property}")
                 seen.add(entry.property)
         return self
@@ -126,7 +114,7 @@ class OpenAISettings(LegacyCapabilityExtension, Generic[ValuesT]):
         schema: type[ValuesT],
         read_tool: str = "settings.read",
         update_tool: str = "settings.update",
-        layout: Sequence[OpenAISettingsLayoutItem] | None = None,
+        layout: Sequence[OpenAISettingsGroup] | None = None,
     ) -> None:
         if not read_tool.strip() or not update_tool.strip() or read_tool == update_tool:
             raise ValueError("Settings tools must have distinct, nonblank names.")

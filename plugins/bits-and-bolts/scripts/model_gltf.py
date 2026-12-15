@@ -42,6 +42,9 @@ def export_models(parts, output, local):
                 a, b = ((1, 2), (0, 2), (0, 1))[axis]
                 for index in face.loop_indices:
                     point = mesh.vertices[mesh.loops[index].vertex_index].co
+                    if obj.name.startswith("Waveform screen"):
+                        uv.data[index].uv = (0.5 + point.x / 33.6, 0.5 + point.y / 12.8)
+                        continue
                     uv.data[index].uv = (
                         (0.5, (point.y + 51.5) / 103) if diffuser else (point[a] / 4, point[b] / 4)
                     )

@@ -4,12 +4,11 @@ import httpx2
 import pytest
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.context import Context
-from mcp_types import CallToolResult
+from mcp_types import CallToolResult, ResourceLink
 from pydantic import ValidationError
 
 from openai_mcp_extensions import (
     OpenAIExtensions,
-    OpenAIMentionResource,
     OpenAIMentions,
     OpenAIMentionSearchParams,
     OpenAIMentionSearchResult,
@@ -43,9 +42,9 @@ async def test_registered_mention_tool_accepts_query_without_path(
     ) -> OpenAIMentionSearchResult:
         return OpenAIMentionSearchResult(
             items=[
-                OpenAIMentionResource(
-                    resource_uri=f"mcp://issues/{params.query}",
-                    title=params.query,
+                ResourceLink(
+                    uri=f"mcp://issues/{params.query}",
+                    name=params.query,
                 )
             ]
         )
@@ -54,16 +53,16 @@ async def test_registered_mention_tool_accepts_query_without_path(
     tools = await server.list_tools()
     assert len(tools) == 1
     assert tools[0].input_schema["required"] == ["query"]
-    assert tools[0].annotations is not None
-    assert tools[0].annotations.read_only_hint is True
+    assert tools[0].annotations is None
+    assert "ui" not in (tools[0].meta or {})
 
     result = await server.call_tool("search_mentions", {"query": "APP-104", **extra_arguments})
     assert isinstance(result, CallToolResult)
     assert not result.is_error
     assert result.content == []
     assert result.structured_content is not None
-    assert result.structured_content["items"][0]["resourceUri"] == "mcp://issues/APP-104"
-    assert result.structured_content["items"][0]["type"] == "resource"
+    assert result.structured_content["items"][0]["uri"] == "mcp://issues/APP-104"
+    assert result.structured_content["items"][0]["type"] == "resource_link"
 
 
 def test_unconfigured_native_mentions_are_rejected() -> None:
@@ -114,7 +113,8 @@ async def test_native_mentions_capability_coexists_with_general_extensions() -> 
     tools = await server.list_tools()
     assert len(tools) == 1
     assert tools[0].name == "search_mentions"
-    assert tools[0].annotations is not None and tools[0].annotations.read_only_hint is True
+    assert tools[0].annotations is None
+    assert "ui" not in (tools[0].meta or {})
     result = await server.call_tool("search_mentions", {"query": "bolt"})
     assert isinstance(result, CallToolResult)
     assert not result.is_error

@@ -20,9 +20,6 @@ __all__ = [
     "FormSchema",
     "McpAppToolTarget",
     "PreviewTarget",
-    "complete_field_submission",
-    "is_valid_value",
-    "prepare_field_submission",
     "validate_file_selections",
     "validate_form_selections",
 ]
@@ -41,36 +38,26 @@ class McpAppToolTarget(FormModel):
 PreviewTarget = Annotated[McpAppToolTarget | ResourceLink, Field(discriminator="type")]
 
 
-class _OptionAnnotations(FormModel):
+class _FormOption(FormModel):
     thumbnail: Icon | None = Field(default=None, alias="x-openai-thumbnail")
-    preview: Icon | None = Field(
-        default=None,
-        alias="x-openai-preview",
-        description="Deprecated: use x-openai-thumbnail instead.",
-        json_schema_extra={"deprecated": True},
-    )
-
-    @model_validator(mode="after")
-    def validate_annotations(self) -> _OptionAnnotations:
-        for name, icon in (("thumbnail", self.thumbnail), ("preview", self.preview)):
-            if icon is None:
-                if name in self.model_fields_set:
-                    raise ValueError("Form thumbnail must be an icon")
-                continue
-            src = icon.src
-            url = urlsplit(src)
-            if not (
-                (url.scheme == "https" and url.netloc)
-                or re.fullmatch(r"data:image/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/]+={0,2}", src)
-            ):
-                raise ValueError("Form thumbnail requires HTTPS or an image data URI")
-        return self
-
-
-class _FormOption(_OptionAnnotations):
     const: str
     title: str
     description: str | None = None
+
+    @model_validator(mode="after")
+    def validate_thumbnail(self) -> _FormOption:
+        if self.thumbnail is None:
+            if "thumbnail" in self.model_fields_set:
+                raise ValueError("Form thumbnail must be an icon")
+            return self
+        src = self.thumbnail.src
+        url = urlsplit(src)
+        if not (
+            (url.scheme == "https" and url.netloc)
+            or re.match(r"data:image/[^,]+;base64,.", src, re.IGNORECASE)
+        ):
+            raise ValueError("Form thumbnail requires HTTPS or a base64 image data URI")
+        return self
 
 
 class _StringConstraints(FormModel):
@@ -140,9 +127,7 @@ class _ResourceOption(Resource):
 
 
 class _ResourceInput(FormModel):
-    type: Literal["resource", "file"] = Field(
-        description='"file" is deprecated. Use "resource" instead.',
-    )
+    type: Literal["resource"]
     options: list[_ResourceOption]
     selection: Literal["explicit", "implicit"] | None = None
     user_options: _UserResourceOptions | None = Field(default=None, alias="userOptions")
@@ -153,8 +138,6 @@ class _ResourceInput(FormModel):
             self.user_options = _UserResourceOptions()
         if any(not _valid_uri(option.uri) for option in self.options):
             raise ValueError("Resource input contains an invalid URI")
-        if len({option.uri for option in self.options}) != len(self.options):
-            raise ValueError("Resource input contains duplicate choices")
         return self
 
 
@@ -212,9 +195,7 @@ class FormField(_StringConstraints):
 
     @property
     def has_previews(self) -> bool:
-        return any(
-            option.thumbnail is not None or option.preview is not None for option in self.options
-        )
+        return any(option.thumbnail is not None for option in self.options)
 
     @property
     def has_custom_values(self) -> bool:
@@ -291,9 +272,7 @@ class FormSchema(FormModel, Generic[FieldT]):
     description: str | None = None
     properties: dict[str, FieldT]
     accept_options_property: str | None = Field(
-        default=None,
-        alias="x-openai-accept-options-property",
-        exclude_if=lambda value: value is None,
+        default=None, alias="x-openai-accept-options-property", exclude_if=lambda value: value is None
     )
     groups: list[_FormGroup] | None = Field(
         default=None, alias="x-openai-groups", min_length=1, exclude_if=lambda value: value is None
@@ -326,9 +305,6 @@ class FormSchema(FormModel, Generic[FieldT]):
             )
         if field.enum and len(set(field.enum)) != len(field.enum):
             raise ValueError("Submit actions must have unique values")
-        values = field.enum or [option.const for option in field.one_of or ()]
-        if action not in self.required and "" in values:
-            raise ValueError("Optional submit actions cannot use an empty value")
         return self
 
     def validate_submission_fields(self, submitted: Collection[str]) -> None:
@@ -336,70 +312,6 @@ class FormSchema(FormModel, Generic[FieldT]):
             self.properties
         ):
             raise ValueError("Invalid form fields")
-
-
-def prepare_field_submission(
-    field: FormField,
-    name: str,
-    content: Mapping[str, JsonValue],
-    *,
-    pending_uploads: int = 0,
-) -> tuple[str, ...] | None:
-    """Validate an answer before uploads and return its upload accept filters."""
-    if pending_uploads < 0:
-        raise ValueError("Invalid form fields")
-    if pending_uploads:
-        file_options = field.file_input.user_options if field.file_input else None
-        if file_options is None:
-            raise ValueError("Form field does not accept files")
-        if field.type == "array":
-            if not is_valid_value(field, content.get(name, []), pending_uploads=pending_uploads):
-                raise ValueError("Invalid form value")
-        elif pending_uploads != 1 or name in content:
-            raise ValueError("Invalid form fields")
-        return tuple(file_options.accept) if file_options.accept is not None else None
-
-    if name in content and not is_valid_value(field, content[name]):
-        raise ValueError("Invalid form value")
-    return None
-
-
-def complete_field_submission(
-    field: FormField,
-    name: str,
-    content: Mapping[str, JsonValue],
-    uploaded_uris: tuple[str, ...],
-) -> JsonValue:
-    """Combine selections with host-authorized uploads and validate the final answer."""
-    if not uploaded_uris:
-        raise ValueError("Invalid form fields")
-    prepare_field_submission(field, name, content, pending_uploads=len(uploaded_uris))
-    value: JsonValue = uploaded_uris[0]
-    if field.type == "array":
-        selected = content.get(name, [])
-        assert isinstance(selected, list)
-        value = [*selected, *uploaded_uris]
-    if not is_valid_value(field, value, uploaded_uris=uploaded_uris):
-        raise ValueError("Uploaded file does not match the form constraints")
-    return value
-
-
-def is_valid_value(
-    field: FormField,
-    value: object,
-    *,
-    pending_uploads: int = 0,
-    uploaded_uris: tuple[str, ...] = (),
-) -> bool:
-    """Validate JSON without coercion or defaults; patterns require another validator."""
-    if field.has_pattern:
-        raise ValueError("Form patterns require an ECMA-262 validator")
-    return _valid_value(
-        field,
-        value,
-        pending_uploads=pending_uploads,
-        uploaded_uris=uploaded_uris,
-    )
 
 
 def validate_file_selections(schema: FormSchema[FormField], content: Mapping[str, object]) -> None:
@@ -427,25 +339,18 @@ def _valid_value(
     field: FormField,
     value: object,
     *,
-    pending_uploads: int = 0,
-    uploaded_uris: tuple[str, ...] = (),
     allow_user_files: bool = False,
 ) -> bool:
     if field.file_input is not None and not (
         allow_user_files and field.file_input.user_options is not None
     ):
         choices = {option.uri for option in field.file_input.options}
-        choices.update(uploaded_uris)
         selected = cast(list[object], value) if isinstance(value, list) else [value]
         if any(not isinstance(uri, str) or uri not in choices for uri in selected):
             return False
-    if (
-        not pending_uploads
-        and field.enum is not None
-        and not any(
-            value == option and isinstance(value, bool) == isinstance(option, bool)
-            for option in field.enum
-        )
+    if field.enum is not None and not any(
+        value == option and isinstance(value, bool) == isinstance(option, bool)
+        for option in field.enum
     ):
         return False
     if field.type == "string":
@@ -460,7 +365,7 @@ def _valid_value(
         if not isinstance(value, list) or field.items is None:
             return False
         value = cast(list[object], value)
-        count = len(value) + pending_uploads
+        count = len(value)
         if (field.min_items is not None and count < field.min_items) or (
             field.max_items is not None and count > field.max_items
         ):

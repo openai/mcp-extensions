@@ -18,6 +18,7 @@ from mcp_types import (
     InitializeResult,
     InputRequiredResult,
     Resource,
+    ResourceLink,
 )
 from pydantic import (
     AliasChoices,
@@ -30,9 +31,9 @@ from pydantic import (
 )
 
 from openai_mcp_extensions import (
+    OpenAIDeepLinkEntrypointInput,
     OpenAIExtensions,
     OpenAIGlobalEntrypoint,
-    OpenAIMentionResource,
     OpenAIMentionSearchResult,
     OpenAIMentions,
     OpenAISettings,
@@ -41,7 +42,7 @@ from openai_mcp_extensions import (
     accept_options_field,
     get_resource_path,
 )
-from openai_mcp_extensions.form import elicit_form, file_input, request_form_input, resource_input
+from openai_mcp_extensions.form import elicit_form_legacy, request_form_input, resource_input
 from openai_mcp_form_protocol import FormField, FormSchema
 
 
@@ -54,27 +55,6 @@ def test_mention_capability_omits_absent_hint() -> None:
     mentions = OpenAIMentions()
     mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
     assert mentions.settings() == {"searchTool": "search_mentions"}
-
-
-@pytest.mark.anyio
-async def test_legacy_mentions_preserve_hint_and_other_capabilities() -> None:
-    mentions = OpenAIMentions(search_hint="parts")
-    mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
-
-    async def initialize(_ctx: Any) -> dict[str, Any]:
-        return {
-            "protocolVersion": "2025-11-25",
-            "serverInfo": {"name": "parts", "version": "1"},
-            "capabilities": {"experimental": {"other": {}}},
-        }
-
-    ctx: Any = SimpleNamespace(method="initialize")
-    result = await mentions.advertise_legacy_capability(ctx, initialize)
-    assert isinstance(result, InitializeResult)
-    assert result.capabilities.experimental == {
-        "other": {},
-        "openai/mentions": {"searchTool": "search_mentions", "searchHint": "parts"},
-    }
 
 
 def test_ui_metadata_omits_unset_fields() -> None:
@@ -92,6 +72,18 @@ def test_form_schema_omits_absent_groups_and_accept_options() -> None:
     assert "x-openai-groups" not in payload
     assert "x-openai-accept-options-property" not in payload
     assert FormSchema[FormField].model_validate(payload) == schema
+
+
+def test_url_entrypoint_preserves_patterns_and_full_url() -> None:
+    metadata = {"entrypoints": [{"type": "deepLink", "patterns": ["https://docs.example.com/doc/*"]}]}
+    assert OpenAIUiToolMetadata.model_validate(metadata).model_dump(
+        by_alias=True, exclude_none=True
+    ) == metadata
+    url = "https://docs.example.com/doc/42?view=full#notes"
+    assert OpenAIDeepLinkEntrypointInput(url=url).url == url
+    for invalid in ("/doc/42", "https://", "https://bad host"):
+        with pytest.raises(ValidationError):
+            OpenAIDeepLinkEntrypointInput(url=invalid)
 
 
 def test_resource_paths_allow_unrelated_metadata_but_reject_bad_paths() -> None:
@@ -115,7 +107,7 @@ async def test_mentions_contribute_tools_and_preserve_handler_results(asynchrono
     def search(params: Any, context: Any) -> OpenAIMentionSearchResult:
         calls.append((params.query, context))
         return OpenAIMentionSearchResult(
-            items=[OpenAIMentionResource(resource_uri="cad://bolt", title="Bolt")]
+            items=[ResourceLink(uri="cad://bolt", name="Bolt")]
         )
 
     async def async_search(params: Any, context: Any) -> OpenAIMentionSearchResult:
@@ -127,17 +119,18 @@ async def test_mentions_contribute_tools_and_preserve_handler_results(asynchrono
     async with Client(server, raise_exceptions=True) as client:
         tools = (await client.list_tools()).tools
         tool = next(tool for tool in tools if tool.name == "search_mentions")
-        assert tool.meta["ui"] == {"visibility": ["app"]}
-        assert tool.annotations.read_only_hint is True
+        assert tool.meta["openai/extensions"] == {"mentions/search": {}}
+        assert "ui" not in tool.meta
+        assert tool.annotations is None
         result = await client.call_tool("search_mentions", {"query": "bolt"})
         assert [query for query, _context in calls] == ["bolt"]
         assert result.structured_content == {
-            "items": [{"type": "resource", "resourceUri": "cad://bolt", "title": "Bolt"}]
+            "items": [{"type": "resource_link", "uri": "cad://bolt", "name": "Bolt"}]
         }
         extensions.mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
         assert (
             await client.call_tool("search_mentions", {"query": "bolt"})
-        ).structured_content == {"items": []}
+        ).structured_content == result.structured_content
 
 
 class Preferences(BaseModel):
@@ -222,9 +215,39 @@ def form_context(reply: ElicitResult) -> tuple[Any, list[dict[str, Any]]]:
         ),
         session=SimpleNamespace(send_request=send_request),
         request_context=SimpleNamespace(request_id="tool-1"),
-        protocol_version="2026-07-28",
+        protocol_version="2025-11-25",
         input_responses=None,
     ), calls
+
+
+@pytest.mark.anyio
+async def test_legacy_form_rejects_modern_protocol() -> None:
+    context, calls = form_context(ElicitResult(action="cancel"))
+    context.protocol_version = "2026-07-28"
+    with pytest.raises(ValueError, match="request_form_input"):
+        await elicit_form_legacy(context, message="Name the part", schema=PartForm)
+    assert not calls
+
+
+@pytest.mark.anyio
+async def test_legacy_mentions_preserve_hint_and_other_capabilities() -> None:
+    mentions = OpenAIMentions(search_hint="parts")
+    mentions.search(lambda _params, _ctx: OpenAIMentionSearchResult(items=[]))
+
+    async def initialize(_ctx: Any) -> dict[str, Any]:
+        return {
+            "protocolVersion": "2025-11-25",
+            "serverInfo": {"name": "parts", "version": "1"},
+            "capabilities": {"experimental": {"other": {}}},
+        }
+
+    ctx: Any = SimpleNamespace(method="initialize")
+    result = await mentions.advertise_legacy_capability(ctx, initialize)
+    assert isinstance(result, InitializeResult)
+    assert result.capabilities.experimental == {
+        "other": {},
+        "openai/mentions": {"searchTool": "search_mentions", "searchHint": "parts"},
+    }
 
 
 @pytest.mark.anyio
@@ -235,7 +258,7 @@ async def test_submit_buttons_use_field_alias_and_literal_order() -> None:
         )
 
     ctx, calls = form_context(ElicitResult(action="accept", content={"action": "once"}))
-    result = await elicit_form(ctx, message="Allow?", schema=Approval)
+    result = await elicit_form_legacy(ctx, message="Allow?", schema=Approval)
     assert isinstance(result, AcceptedElicitation) and result.data.mode == "once"
     form = calls[0]["params"]["requestedSchema"]
     assert form["x-openai-accept-options-property"] == "action"
@@ -247,15 +270,16 @@ async def test_submit_buttons_use_field_alias_and_literal_order() -> None:
 
 
 @pytest.mark.anyio
-async def test_ordinary_accept_leaves_optional_action_unset() -> None:
+@pytest.mark.parametrize("content,expected", [({}, None), ({"mode": ""}, "")])
+async def test_optional_submit_action_preserves_empty_value(
+    content: dict[str, str], expected: str | None
+) -> None:
     class Approval(BaseModel):
-        mode: Annotated[Literal["always"] | None, accept_options_field(always="Always allow")] = (
-            None
-        )
+        mode: Annotated[Literal[""] | None, accept_options_field(**{"": "Allow once"})] = None
 
-    ctx, _ = form_context(ElicitResult(action="accept", content={}))
-    result = await elicit_form(ctx, message="Allow?", schema=Approval)
-    assert isinstance(result, AcceptedElicitation) and result.data.mode is None
+    ctx, _ = form_context(ElicitResult(action="accept", content=content))
+    result = await elicit_form_legacy(ctx, message="Allow?", schema=Approval)
+    assert isinstance(result, AcceptedElicitation) and result.data.mode == expected
 
 
 @pytest.mark.anyio
@@ -266,7 +290,7 @@ async def test_raw_submit_actions_reject_unknown_values() -> None:
 
     ctx, _ = form_context(ElicitResult(action="accept", content={"mode": "unknown"}))
     with pytest.raises(ValueError, match="Invalid selection"):
-        await elicit_form(ctx, message="Allow?", schema=Approval)
+        await elicit_form_legacy(ctx, message="Allow?", schema=Approval)
 
 
 @pytest.mark.anyio
@@ -287,7 +311,7 @@ async def test_reject_implicit_action_before_sending() -> None:
     ctx, calls = form_context(ElicitResult(action="accept", content={}))
     for model in (Approval, WithFactory, WithAlias):
         with pytest.raises(ValueError, match="default to None"):
-            await elicit_form(ctx, message="Allow?", schema=model)
+            await elicit_form_legacy(ctx, message="Allow?", schema=model)
     assert not calls
 
 
@@ -301,7 +325,7 @@ async def test_fallback_alias_cannot_supply_an_omitted_submit_action() -> None:
 
     ctx, _ = form_context(ElicitResult(action="accept", content={"legacy": "always"}))
     with pytest.raises(ValueError, match="must match the user's selection"):
-        await elicit_form(ctx, message="Allow?", schema=Approval)
+        await elicit_form_legacy(ctx, message="Allow?", schema=Approval)
 
 
 @pytest.mark.anyio
@@ -318,14 +342,14 @@ async def test_validator_cannot_change_a_selected_action() -> None:
 
     ctx, _ = form_context(ElicitResult(action="accept", content={"mode": "once"}))
     with pytest.raises(ValueError, match="must match the user's selection"):
-        await elicit_form(ctx, message="Allow?", schema=Approval)
+        await elicit_form_legacy(ctx, message="Allow?", schema=Approval)
 
 
 @pytest.mark.anyio
 async def test_legacy_form_sends_extended_schema_and_returns_validated_model() -> None:
     answer = {"name": "bolt", "quantity": 2, "source": "file:///drawing.stl"}
     context, calls = form_context(ElicitResult(action="accept", content=answer))
-    result = await elicit_form(context, message="Name the part", schema=PartForm)
+    result = await elicit_form_legacy(context, message="Name the part", schema=PartForm)
     assert isinstance(result, AcceptedElicitation)
     assert result.data == PartForm.model_validate(answer)
     request = calls[0]
@@ -337,7 +361,7 @@ async def test_legacy_form_sends_extended_schema_and_returns_validated_model() -
     }
     context.client_capabilities = None
     with pytest.raises(ValueError, match="does not support"):
-        await elicit_form(context, message="Name the part", schema=PartForm)
+        await elicit_form_legacy(context, message="Name the part", schema=PartForm)
     assert len(calls) == 1
 
 
@@ -348,7 +372,7 @@ async def test_legacy_form_sends_extended_schema_and_returns_validated_model() -
 async def test_forms_preserve_cancel_and_decline(action: str, expected: type[Any]) -> None:
     context, _calls = form_context(ElicitResult.model_validate({"action": action}))
     assert isinstance(
-        await elicit_form(context, message="Name the part", schema=PartForm), expected
+        await elicit_form_legacy(context, message="Name the part", schema=PartForm), expected
     )
 
 
@@ -364,7 +388,7 @@ async def test_forms_preserve_cancel_and_decline(action: str, expected: type[Any
 async def test_forms_reject_invalid_answers(content: dict[str, Any]) -> None:
     context, _calls = form_context(ElicitResult(action="accept", content=content))
     with pytest.raises(ValueError):
-        await elicit_form(context, message="Name the part", schema=PartForm)
+        await elicit_form_legacy(context, message="Name the part", schema=PartForm)
 
 
 @pytest.mark.anyio
@@ -415,11 +439,12 @@ async def test_mrtr_preserves_schema_through_upstream_dispatch_and_retry() -> No
         assert len(saved) == 1
 
     context, _calls = form_context(ElicitResult(action="cancel"))
+    context.protocol_version = "2026-07-28"
     with pytest.raises(RuntimeError, match="middleware"):
         request_form_input(context, key="part", message="Name the part", schema=PartForm)
 
 
-def test_resource_picker_keeps_legacy_discriminator_and_user_options() -> None:
+def test_resource_picker_preserves_user_options() -> None:
     options = [Resource(uri="file:///drawing.stl", name="Drawing")]
     metadata = resource_input(options=options, user_options={"kind": "file", "accept": [".stl"]})
     assert metadata == {
@@ -429,4 +454,3 @@ def test_resource_picker_keeps_legacy_discriminator_and_user_options() -> None:
             "userOptions": {"kind": "file", "accept": [".stl"]},
         }
     }
-    assert file_input(options=options)["x-openai-input"]["type"] == "file"

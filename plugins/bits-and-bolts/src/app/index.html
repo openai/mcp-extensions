@@ -152,23 +152,6 @@
       [data-page="viewer"] .view-toolbar {
         margin-bottom: 16px;
       }
-      #part-prompt {
-        width: 100%;
-        min-height: 96px;
-        background: var(--card);
-        resize: vertical;
-      }
-      #part-prompt:focus-visible {
-        box-shadow: none;
-      }
-      #part-prompt-error {
-        font-size: var(--font-text-sm-size, 13px);
-        color: var(--color-text-danger, var(--destructive));
-        margin: 12px 0 0;
-      }
-      #part-prompt-error:empty {
-        display: none;
-      }
       .library-toolbar {
         display: flex;
         align-items: center;
@@ -304,8 +287,16 @@
         background: var(--stage);
       }
       #viewport {
+        position: relative;
         height: clamp(420px, 68vh, 800px);
         background: var(--stage);
+      }
+      .annotation-target {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
       }
       canvas {
         display: block;
@@ -354,18 +345,20 @@
         top: 16px;
         left: 20px;
         right: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
         pointer-events: none;
         color: var(--muted-foreground);
         font-size: var(--font-text-xs-size, 11px);
-        gap: 12px;
       }
-      #selection:empty {
+      #mic-status:empty,
+      #mic-hint,
+      #viewport[data-control-hover] + .stage-caption #mic-status {
         display: none;
       }
-      #selection {
+      #viewport[data-control-hover] + .stage-caption #mic-hint {
+        display: inline-block;
+      }
+      #mic-hint,
+      #mic-status {
         background: var(--background);
         border: 1px solid var(--border);
         padding: 4px 8px;
@@ -377,9 +370,6 @@
         overflow-y: auto;
         padding: 22px 20px;
         border-left: 1px solid var(--border);
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
       }
       .section-label {
         margin: 0 0 14px;
@@ -423,42 +413,6 @@
       }
       .part-about #part-description {
         margin: 10px 0 0;
-      }
-      .inspector-section + .inspector-section {
-        border-top: 1px solid var(--border);
-        padding-top: 20px;
-      }
-      .point-annotation {
-        display: grid;
-        gap: 10px;
-        padding: 16px 0;
-        border-top: 1px solid var(--border);
-      }
-      .point-heading {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .point-heading strong {
-        font-size: var(--font-text-sm-size, 12px);
-      }
-      .point-image {
-        width: 100%;
-        max-height: 160px;
-        object-fit: contain;
-        border-radius: var(--border-radius-md, 8px);
-      }
-      .point-field {
-        display: grid;
-        gap: 6px;
-        font-size: var(--font-text-sm-size, 12px);
-      }
-      #point-annotations:empty::before {
-        content: "Select a point on the part to add an image, reference or comment.";
-        display: block;
-        color: var(--muted-foreground);
-        font-size: var(--font-text-sm-size, 12px);
       }
       @supports (appearance: base-select) {
         .form-select,
@@ -512,6 +466,8 @@
       }
       .viewer-actions {
         display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         align-items: center;
         gap: 6px;
       }
@@ -650,15 +606,6 @@
       .extension-guide p {
         margin: 8px 0 12px;
       }
-      .message-options {
-        display: grid;
-        gap: 12px;
-        margin-top: 16px;
-      }
-      .message-options > label {
-        display: grid;
-        gap: 6px;
-      }
       dialog {
         width: min(440px, calc(100% - 32px));
         border: 1px solid var(--border);
@@ -718,16 +665,6 @@
           overflow-y: visible;
           border-left: 0;
           border-top: 1px solid var(--border);
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 20px;
-        }
-        .inspector-section + .inspector-section {
-          border-top: 0;
-          padding-top: 0;
-        }
-        .inspector .point-section {
-          grid-column: 1 / -1;
         }
         #parts {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -747,14 +684,8 @@
         #parts {
           grid-template-columns: minmax(0, 1fr);
         }
-        .inspector {
-          grid-template-columns: minmax(0, 1fr);
-        }
         #viewport {
           height: 330px;
-        }
-        .stage-caption .gesture-hint {
-          display: none;
         }
         .viewer-controls select {
           max-width: 115px;
@@ -954,6 +885,7 @@
               <button id="save" class="btn btn-primary" disabled hidden>
                 Save changes
               </button>
+              <button class="btn" id="annotate" hidden>Annotate</button>
               <button class="btn" id="download">Export STL</button>
               <details id="part-tools" class="actions-menu">
                 <summary aria-label="Part actions" title="Part actions">
@@ -968,6 +900,7 @@
                   </svg>
                 </summary>
                 <div class="menu">
+                  <button class="btn" id="copy-link" hidden>Copy part link</button>
                   <button class="btn" id="add-library">Add to library</button>
                   <button class="btn" id="reload">Reload file</button>
                   <button class="btn" id="discard">Discard changes</button>
@@ -997,9 +930,7 @@
               <div class="menu extensions-menu"></div>
             </details>
             <span id="part-count" class="muted" aria-live="polite"></span>
-            <button class="btn btn-primary" id="new-part" hidden>
-              Create part
-            </button>
+            <button class="btn btn-primary" id="new-part" hidden>Create part</button>
             <button class="btn" id="add-part">Import part</button>
             <input id="import" type="file" accept=".stl" hidden />
           </div>
@@ -1058,44 +989,33 @@
               </div>
               <div id="viewport" aria-label="3D part viewer"></div>
               <div class="stage-caption">
-                <span id="selection"></span
-                ><span class="gesture-hint"
-                  >Drag to orbit · Scroll to zoom</span
-                >
+                <span id="mic-hint">Click to start listening</span>
+                <span id="mic-status" role="status"></span>
               </div>
             </div>
             <aside id="inspector" class="inspector" aria-label="Part details">
-              <section class="inspector-section">
-                <h2 class="section-label">Part details</h2>
-                <dl class="properties">
-                  <div>
-                    <dt>Overall size</dt>
-                    <dd id="dimensions">—</dd>
-                    <dd id="dimension-note" class="muted" hidden>
-                      Source units assumed to be mm.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Format</dt>
-                    <dd id="model-format">—</dd>
-                  </div>
-                  <div>
-                    <dt>File</dt>
-                    <dd id="model-file">—</dd>
-                  </div>
-                </dl>
-                <details class="part-about">
-                  <summary>About this part</summary>
-                  <p id="part-description"></p>
-                </details>
-              </section>
-              <section
-                class="inspector-section point-section"
-                aria-label="Point annotations"
-              >
-                <h2 class="section-label">Points</h2>
-                <div id="point-annotations"></div>
-              </section>
+              <h2 class="section-label">Part details</h2>
+              <dl class="properties">
+                <div>
+                  <dt>Overall size</dt>
+                  <dd id="dimensions">—</dd>
+                  <dd id="dimension-note" class="muted" hidden>
+                    Source units assumed to be mm.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Format</dt>
+                  <dd id="model-format">—</dd>
+                </div>
+                <div>
+                  <dt>File</dt>
+                  <dd id="model-file">—</dd>
+                </div>
+              </dl>
+              <details class="part-about">
+                <summary>About this part</summary>
+                <p id="part-description"></p>
+              </details>
             </aside>
           </div>
         </section>
@@ -1112,48 +1032,6 @@
           Keep editing</button
         ><button class="btn" id="discard-and-leave">Discard changes</button>
       </div>
-    </dialog>
-    <dialog id="create-part-dialog" aria-labelledby="part-prompt-title">
-      <form id="create-part-form">
-        <h2 id="part-prompt-title">What do you want to design?</h2>
-        <textarea
-          id="part-prompt"
-          class="form-control"
-          rows="4"
-          aria-labelledby="part-prompt-title"
-          aria-describedby="part-prompt-error"
-          placeholder="A bracket for a small shelf…"
-          required
-          autofocus
-        ></textarea>
-        <div class="message-options">
-          <label
-            >Conversation
-            <select id="message-target" class="form-select">
-              <option value="new">New chat</option>
-              <option value="active">Current chat</option>
-            </select>
-          </label>
-          <label class="form-check">
-            <input id="review-draft" class="form-check-input" type="checkbox" />
-            Review in chat before sending
-          </label>
-        </div>
-        <p id="part-prompt-error" role="alert"></p>
-        <div class="toolbar">
-          <button id="cancel-create-part" class="btn" type="button">
-            Cancel
-          </button>
-          <button
-            id="create-part"
-            class="btn btn-primary"
-            type="submit"
-            disabled
-          >
-            Create
-          </button>
-        </div>
-      </form>
     </dialog>
     <!-- APP_SCRIPT -->
   </body>

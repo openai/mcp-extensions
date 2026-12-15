@@ -91,16 +91,7 @@ test("settings and mention search work through the MCP client/server boundary", 
   assert.deepEqual(mentions.structuredContent, {
     items: [{ type: "resource_link", uri: "cad://bolt", name: "bolt" }],
   });
-  extensions.mentions.setHandler(() => ({ items: [] }));
-  assert.deepEqual(
-    (
-      await client.callTool({
-        name: "search_mentions",
-        arguments: { query: "bolt" },
-      })
-    ).structuredContent,
-    { items: [] },
-  );
+  assert.throws(() => extensions.mentions.setHandler(() => ({ items: [] })));
   assert.throws(
     () =>
       extensions.settings.register({

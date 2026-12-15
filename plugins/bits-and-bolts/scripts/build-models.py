@@ -309,6 +309,26 @@ def frame_text(text, width, x, y, angle=0):
     return move(ink, x, y)
 
 
+def microphone_block():
+    return [
+        rounded_box("Microphone block", 16, 16, 0, 4.4, 1.7, WHITE, 0.2),
+        lathe(
+            "Microphone shell",
+            [(4.65, 4.4), (4.85, 4.6), (4.85, 8.55), (4.65, 8.75), (4.32, 8.75), (4.22, 8.65)],
+            SILVER,
+            48,
+        ),
+        lathe("Acoustic felt", [(4.22, 8.66), (4.2, 8.77)], RUBBER, 48),
+    ]
+
+
+def waveform_display():
+    return [
+        rounded_box("Display housing", 36.8, 17.8, 0, 8.4, 1.1, SILVER, 0.15),
+        rounded_box("Waveform screen", 33.6, 12.8, 8.4, 0.3, 0.65, GLASS, 0.05),
+    ]
+
+
 def assembly(keycaps, knob, stick):
     objects = []
     frame = loft(
@@ -331,6 +351,7 @@ def assembly(keycaps, knob, stick):
     boolean(frame, usb)
     objects.append(frame)
     objects.append(rounded_box("White circuit plate", 90.8, 90.8, 8.8, 1.5, 4.8, PLATE, 0.15))
+    objects += duplicate(waveform_display(), 0, 1.5 * PITCH, 10.3)
     objects.append(
         lathe(
             "Aluminum circular base",
@@ -364,12 +385,12 @@ def assembly(keycaps, knob, stick):
             )
             boolean(screw, lathe("Hex socket", [(1.5, 11.6), (1.5, 13.5)], BLACK, 6))
             objects.append(move(screw, x, y))
-    for row, columns in ((0, (1, 2)), (1, (0, 1, 2, 3)), (2, (0, 1, 2, 3)), (3, (3,))):
+    for row, columns in ((1, (0, 1, 2, 3)), (2, (0, 1, 2, 3)), (3, (3,))):
         for column in columns:
             x, y = (column - 1.5) * PITCH, (1.5 - row) * PITCH
             slug = (
                 "agent"
-                if row < 2
+                if row == 1
                 else ("fast", "approve", "reject", "worktree")[column]
                 if row == 2
                 else "codex"
@@ -384,14 +405,14 @@ def assembly(keycaps, knob, stick):
                         10.25,
                         4.0,
                         1.2,
-                        SWITCH if row < 2 else BLACK,
+                        SWITCH if row == 1 else BLACK,
                         0.2,
                     ),
                     x,
                     y,
                 )
             )
-            if row < 2:
+            if row == 1:
                 objects.append(
                     move(
                         loft(
@@ -423,16 +444,7 @@ def assembly(keycaps, knob, stick):
         )
     )
     objects += duplicate([stick], 1.5 * PITCH, 1.5 * PITCH, 15.4)
-    objects.append(
-        move(
-            lathe("Touch sensor bezel", [(6.5, 10.2), (6.5, 10.45)], PLATE),
-            -1.5 * PITCH,
-            -1.5 * PITCH,
-        )
-    )
-    objects.append(
-        move(lathe("Touch sensor", [(4, 10.45), (4, 10.55)], BLACK), -1.5 * PITCH, -1.5 * PITCH)
-    )
+    objects += duplicate(microphone_block(), -1.5 * PITCH, -1.5 * PITCH, 10.3)
     for dy in (-3.1, 0, 3.1):
         objects.append(
             move(
@@ -571,6 +583,8 @@ def main():
     knob, stick = dial(), joystick()
     complete = assembly(keycaps, knob, stick)
     for slug, name, filename, objects in [
+        ("studio_microphone", "Microphone", "studio-microphone.stl", microphone_block()),
+        ("waveform_display", "Waveform display", "waveform-display.stl", waveform_display()),
         ("micro_controller", "Codex Micro assembly", "micro-controller.stl", complete),
         ("agent_dial", "Codex Micro sculpted dial", "agent-dial.stl", [knob]),
         ("joystick", "Codex Micro joystick cap", "joystick-cap.stl", [stick]),
@@ -585,7 +599,11 @@ def main():
                 "name": name,
                 "fileName": "keycap-agent.stl" if slug == "keycap_agent" else filename,
                 "assetPath": filename,
-                "tags": ["codex-micro", "reference", slug.replace("_", "-")],
+                "tags": ["microphone", "audio"]
+                if slug == "studio_microphone"
+                else ["display", "audio", "waveform", "synthwave"]
+                if slug == "waveform_display"
+                else ["codex-micro", "reference", slug.replace("_", "-")],
             },
         )
     (OUTPUT / "catalog.json").write_text(json.dumps(records, indent=2) + "\n")
@@ -642,6 +660,7 @@ if __name__ == "__main__":
     WHITE = material(
         "Fine-grain porcelain PBT", (0.78, 0.82, 0.84), roughness=0.43, grain=18, relief=0.004
     )
+    GLASS = material("Display glass", (0.006, 0.008, 0.01), roughness=0.4)
     BLACK = material(
         "Graphite hardware",
         (0.014, 0.017, 0.02),

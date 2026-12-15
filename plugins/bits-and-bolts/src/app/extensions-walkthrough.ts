@@ -1,6 +1,6 @@
+
 declare const __LOCAL_FILESYSTEM__: boolean;
 
-type MessageOptions = { target: "active" | "new"; send: boolean };
 type Guide = { target: string; text: string };
 type Feature = {
   title: string;
@@ -13,8 +13,6 @@ export function createExtensionsWalkthrough({
   menu,
   openLibrary,
   openPart,
-  openCreatePart,
-  hasActiveConversation,
   openSourceFile,
   openPluginDetails,
   openDeepLink,
@@ -25,8 +23,6 @@ export function createExtensionsWalkthrough({
   menu: HTMLDetailsElement;
   openLibrary: () => void;
   openPart: () => Promise<void>;
-  openCreatePart: (options: MessageOptions) => void;
-  hasActiveConversation: () => boolean;
   openSourceFile: () => Promise<boolean>;
   openPluginDetails: () => Promise<boolean>;
   openDeepLink: () => Promise<boolean>;
@@ -48,29 +44,6 @@ export function createExtensionsWalkthrough({
   const details = async (text: string) => {
     if (!(await openPluginDetails())) return libraryGuide(text);
   };
-  const message = (
-    title: string,
-    target: MessageOptions["target"],
-    send: boolean,
-  ): Feature => ({
-    title,
-    open: async () => {
-      if (target === "active" && !hasActiveConversation()) {
-        await startConversation(
-          "Open the Bits & Bolts Parts Tray so I can try Create part in this conversation.",
-        );
-        return;
-      }
-      openLibrary();
-      openCreatePart({ target, send });
-      return {
-        target: "#part-prompt",
-        text: send
-          ? "Describe a part to create, choose the conversation, then send your request."
-          : "Describe a part to create. Open the draft to finish your request in the composer before sending.",
-      };
-    },
-  });
   const features: Section[] = [
     {
       title: "MCP App Entrypoints",
@@ -97,7 +70,15 @@ export function createExtensionsWalkthrough({
             ),
         },
         {
-          title: "Deep links",
+          title: "Deep link entrypoint",
+          open: () =>
+            partGuide(
+              "Choose Copy part link from Part actions. Open the link in a local Desktop chat to view this part.",
+              "#part-tools",
+            ),
+        },
+        {
+          title: "App-relative deep links",
           open: async () => {
             if (!(await openDeepLink()))
               return partGuide(
@@ -123,6 +104,21 @@ export function createExtensionsWalkthrough({
             details(
               "Open Bits & Bolts plugin details, then Settings. Parts Library opens an app modal from the settings layout.",
             ),
+        },
+      ],
+    },
+    {
+      title: "Sandbox permissions",
+      items: [
+        {
+          title: "Microphone",
+          open: async () => {
+            await runTool("cad.view", { partId: "part_micro_controller" });
+            return {
+              target: "#viewport",
+              text: "Click the microphone key and speak to see the waveform.",
+            };
+          },
         },
       ],
     },
@@ -165,7 +161,7 @@ export function createExtensionsWalkthrough({
           title: "Titles and supported content",
           open: () =>
             partGuide(
-              "Click a surface point. Include an image, choose a reference part and add a comment. Each point becomes one removable composer group.",
+              "Select a part to share its snapshot and add a comment.",
             ),
         },
         {
@@ -182,13 +178,11 @@ export function createExtensionsWalkthrough({
       title: "ui/message Extensions",
       items: [
         {
-          title: "Prompt target and send behavior",
-          items: [
-            message("Active conversation (send)", "active", true),
-            message("New conversation (send)", "new", true),
-            message("Active conversation (draft)", "active", false),
-            message("New conversation (draft)", "new", false),
-          ],
+          title: "Send part references",
+          open: () => ({
+            target: "#new-part",
+            text: "Select parts with +, then choose Create part to send the references in a new chat.",
+          }),
         },
       ],
     },
@@ -236,14 +230,6 @@ export function createExtensionsWalkthrough({
       items: [
         { title: "Option descriptions", open: () => runTool("cad.pickFile") },
         { title: "Thumbnails", open: () => runTool("cad.pickFile") },
-        {
-          title: "Extended string schema",
-          open: () => runTool("cad.reviewForm"),
-        },
-        {
-          title: "Suggested values",
-          open: () => runTool("cad.reviewForm"),
-        },
         {
           title: "Resource selection",
           items: [

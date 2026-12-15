@@ -296,8 +296,7 @@ async def test_partial_updates_preserve_field_validators_and_configuration() -> 
     assert result.structured_content == {"values": {"displayName": "ok", "limit": 10}}
 
 
-@pytest.mark.parametrize("title", [None, "Legacy action label"])
-def test_protocol_models_use_wire_names(title: str | None) -> None:
+def test_protocol_models_use_wire_names() -> None:
     assert OpenAISettingsCapability(read_tool="read", update_tool="save").model_dump(
         by_alias=True
     ) == {"readTool": "read", "updateTool": "save"}
@@ -305,8 +304,8 @@ def test_protocol_models_use_wire_names(title: str | None) -> None:
         "kind": "tool",
         "tool": "connection.test",
     }
-    if title is not None:
-        payload["title"] = title
+    with pytest.raises(ValidationError):
+        OpenAISettingsTool.model_validate({**payload, "title": "Legacy label"})
     action = OpenAISettingsTool.model_validate(payload)
     assert action.model_dump(by_alias=True) == payload
     with pytest.raises(ValidationError):

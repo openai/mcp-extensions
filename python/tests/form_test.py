@@ -8,7 +8,7 @@ from mcp_types import ClientCapabilities, ElicitResult, Icon, Resource
 from pydantic import AliasPath, BaseModel, Field, JsonValue, field_validator
 
 from openai_mcp_extensions import OpenAIExtensions
-from openai_mcp_extensions.form import FileUserOptions, elicit_form, file_input
+from openai_mcp_extensions.form import UserResourceOptions, elicit_form_legacy, resource_input
 from openai_mcp_extensions.form._schema import render_form_schema
 
 
@@ -19,6 +19,7 @@ def anyio_backend() -> str:
 
 def _context(content: dict[str, Any]) -> MagicMock:
     context = MagicMock(spec=Context)
+    context.protocol_version = "2025-11-25"
     context.client_capabilities = ClientCapabilities(
         extensions={"openai/elicitation": {"form": {}}}
     )
@@ -74,7 +75,7 @@ def test_schema_rejects_invalid_file_accept_tokens(accept: Any) -> None:
     class Form(BaseModel):
         report: str = Field(
             json_schema_extra={
-                **file_input(user_options=FileUserOptions(accept=accept)),
+                **resource_input(user_options=UserResourceOptions(accept=accept)),
                 "format": "uri",
             }
         )
@@ -114,7 +115,7 @@ async def test_elicitation_still_runs_pydantic_pattern_validation() -> None:
         label: str = Field(pattern="^[A-Z]+$")
 
     with pytest.raises(ValueError, match="content does not match"):
-        await elicit_form(_context({"label": "lowercase"}), message="Name", schema=Form)
+        await elicit_form_legacy(_context({"label": "lowercase"}), message="Name", schema=Form)
 
 
 @pytest.mark.anyio
@@ -123,7 +124,7 @@ async def test_file_selection_checks_raw_uri_before_pydantic_validators(selected
     class Form(BaseModel):
         report: str = Field(
             json_schema_extra={
-                **file_input(options=[Resource(uri="https://example.com", name="Report")]),
+                **resource_input(options=[Resource(uri="https://example.com", name="Report")]),
                 "format": "uri",
             },
         )
@@ -139,9 +140,9 @@ async def test_file_selection_checks_raw_uri_before_pydantic_validators(selected
     )
     if selected.endswith("/"):
         with pytest.raises(ValueError):
-            await elicit_form(_context({"report": selected}), message="Report", schema=Form)
+            await elicit_form_legacy(_context({"report": selected}), message="Report", schema=Form)
     else:
-        result = await elicit_form(_context({"report": selected}), message="Report", schema=Form)
+        result = await elicit_form_legacy(_context({"report": selected}), message="Report", schema=Form)
         assert isinstance(result, AcceptedElicitation)
         assert result.data.report == selected
 
@@ -151,12 +152,12 @@ async def test_sdk_directory_selection_remains_supported() -> None:
     class Form(BaseModel):
         directory: str = Field(
             json_schema_extra={
-                **file_input(user_options=FileUserOptions(kind="directory")),
+                **resource_input(user_options=UserResourceOptions(kind="directory")),
                 "format": "uri",
             }
         )
 
-    result = await elicit_form(
+    result = await elicit_form_legacy(
         _context({"directory": "file:///workspace/reports"}), message="Directory", schema=Form
     )
     assert isinstance(result, AcceptedElicitation)
@@ -174,7 +175,7 @@ async def test_sdk_file_arrays_enforce_shared_constraints(
             min_length=1,
             max_length=2,
             json_schema_extra={
-                **file_input(
+                **resource_input(
                     options=[Resource(uri="reports://annual", name="Annual report")],
                     selection=selection,
                 ),
@@ -184,24 +185,24 @@ async def test_sdk_file_arrays_enforce_shared_constraints(
 
     if len(selected) != 1:
         with pytest.raises(ValueError, match="Invalid resource selection"):
-            await elicit_form(_context({"reports": selected}), message="Reports", schema=Form)
+            await elicit_form_legacy(_context({"reports": selected}), message="Reports", schema=Form)
     else:
-        result = await elicit_form(_context({"reports": selected}), message="Reports", schema=Form)
+        result = await elicit_form_legacy(_context({"reports": selected}), message="Reports", schema=Form)
         assert isinstance(result, AcceptedElicitation)
         assert result.data.reports == selected
 
 
-def test_sdk_keeps_file_and_option_preview_metadata() -> None:
+def test_sdk_preserves_resource_and_thumbnail_metadata() -> None:
     preview: dict[str, JsonValue] = {"src": "https://example.com/report.png", "theme": "dark"}
     choice_metadata: dict[str, JsonValue] = {
-        "oneOf": [{"const": "report", "title": "Report", "x-openai-preview": preview}]
+        "oneOf": [{"const": "report", "title": "Report", "x-openai-thumbnail": preview}]
     }
 
     class Form(BaseModel):
         choice: str = Field(json_schema_extra=choice_metadata)
         report: str = Field(
             json_schema_extra={
-                **file_input(
+                **resource_input(
                     options=[
                         Resource(
                             uri="reports://annual",
@@ -216,5 +217,7 @@ def test_sdk_keeps_file_and_option_preview_metadata() -> None:
 
     form, _ = render_form_schema(Form)
     fields = form["properties"]
-    assert fields["choice"]["oneOf"][0]["x-openai-preview"] == preview
+    assert fields["choice"]["oneOf"][0]["x-openai-thumbnail"] == preview
+    assert "x-openai-preview" not in fields["choice"]["oneOf"][0]
+    assert fields["report"]["x-openai-input"]["type"] == "resource"
     assert fields["report"]["x-openai-input"]["options"][0]["icons"] == [preview]

@@ -15,12 +15,14 @@ export const OpenAISettingsPropertySchema = z.strictObject({
   kind: z.literal("property"),
   property: z.string(),
 });
+export type OpenAISettingsProperty<Key extends string = string> = {
+  kind: "property";
+  property: Key;
+};
 /** A button invoking a same-server tool accepting `{}`. An MCP App UI is optional. */
 export const OpenAISettingsToolSchema = z.strictObject({
   kind: z.literal("tool"),
   tool: NonBlankStringSchema,
-  /** @deprecated Set the title on the referenced MCP tool. Hosts ignore this field. */
-  title: NonBlankStringSchema.optional(),
   description: z.string().optional(),
 });
 const settingsLayoutLeafSchema = z.discriminatedUnion("kind", [
@@ -33,7 +35,6 @@ export const OpenAISettingsGroupSchema = z.strictObject({
   title: NonBlankStringSchema,
   items: z.array(settingsLayoutLeafSchema),
 });
-export const OpenAISettingsLayoutItemSchema = OpenAISettingsGroupSchema;
 /** Presentation annotations for value fields, independent of their layout. */
 export const OpenAISettingsFieldPresentationSchema = z.object({
   title: NonBlankStringSchema,
@@ -48,10 +49,10 @@ export const OpenAISettingsReadResultSchema = z
   .object({
     schema: z.looseObject({
       type: z.literal("object"),
-      properties: z.record(z.string(), z.unknown()).optional(),
+      properties: z.record(z.string(), z.unknown()),
       required: z.array(z.string()).optional(),
     }),
-    layout: z.array(OpenAISettingsLayoutItemSchema).optional(),
+    layout: z.array(OpenAISettingsGroupSchema).optional(),
     values: z.record(z.string(), z.unknown()),
   })
   .superRefine(({ schema, layout }, context) => {
@@ -60,7 +61,7 @@ export const OpenAISettingsReadResultSchema = z
       for (const entry of item.items) {
         if (entry.kind !== "property") continue;
         if (
-          !Object.hasOwn(schema.properties ?? {}, entry.property) ||
+          !Object.hasOwn(schema.properties, entry.property) ||
           seen.has(entry.property)
         ) {
           context.addIssue({
@@ -94,15 +95,13 @@ export const OpenAISettingsUpdateResultSchema = z.object({
 export type OpenAISettingsCapability = z.infer<
   typeof OpenAISettingsCapabilitySchema
 >;
-/** A titled section whose items appear in array order. */
-export type OpenAISettingsGroup = z.infer<typeof OpenAISettingsGroupSchema>;
 /** A tool button in the layout, with no corresponding settings value. */
 export type OpenAISettingsTool = z.infer<typeof OpenAISettingsToolSchema>;
 /** Settings omitted from a supplied layout appear in an "Other settings" section. */
-export type OpenAISettingsLayoutItem<Key extends string = string> = {
+export type OpenAISettingsGroup<Key extends string = string> = {
   kind: "group";
   title: string;
-  items: readonly ({ kind: "property"; property: Key } | OpenAISettingsTool)[];
+  items: (OpenAISettingsProperty<Key> | OpenAISettingsTool)[];
 };
 /** Presentation metadata for a read-schema property, usable with Zod `.meta()`. */
 export type OpenAISettingsFieldPresentation = z.infer<

@@ -1,14 +1,16 @@
 import { z } from "zod";
 
+import { NonBlankStringSchema } from "./strings.js";
+
 export const OPENAI_RESOURCE_METADATA_KEY = "openai/resource";
 
 /** Host-owned resource context carried on tool calls. */
 export const OpenAIResourceToolCallMetadataSchema = z.object({
   [OPENAI_RESOURCE_METADATA_KEY]: z
     .object({
-      path: z
-        .string()
-        .describe("Path in the MCP server host filesystem namespace."),
+      path: NonBlankStringSchema.describe(
+        "Path in the MCP server host filesystem namespace.",
+      ),
     })
     .optional(),
 });

@@ -14,7 +14,6 @@ import {
   PerspectiveCamera,
   Raycaster,
   Scene,
-  SphereGeometry,
   Vector2,
   Vector3,
   type WebGLRenderer,
@@ -36,19 +35,11 @@ import {
   type ViewPreset,
 } from "./inspection.js";
 
-export type CadSelection = {
-  component: string;
-  faceIndex: number | null;
-  normal: [number, number, number] | null;
-  point: [number, number, number];
-};
 export type SceneApi = {
   ready: Promise<void>;
   start: () => void;
   stop: () => void;
-  captureSelection: () => string;
   captureViews: () => PreviewImages;
-  clearSelection: () => void;
   dispose: () => void;
   fit: () => void;
   setView: (preset: ViewPreset) => void;
@@ -72,7 +63,6 @@ export function mountScene(
   environment: WebGLRenderTarget,
   model: Group,
   preferences: CadPreferences,
-  onSelect: ((selection: CadSelection | null) => void) | null,
 ): SceneApi {
   const scene = new Scene();
   const camera = new PerspectiveCamera(42, 1, 0.01, 100000);
@@ -86,6 +76,7 @@ export function mountScene(
   let units = preferences.units;
   const listeners = new Set<() => void>();
   const notify = () => {
+    positionTargets();
     for (const listener of listeners) listener();
   };
   const handleOrbit = () => {
@@ -186,33 +177,78 @@ export function mountScene(
   }
   syncTheme();
 
-  // Interaction markers use world units and never belong to exported geometry.
-  const annotations = new Group();
-  scene.add(annotations);
   const raycaster = new Raycaster();
   let pointerStart: { x: number; y: number } | null = null;
-  let selectionMarker: Mesh<SphereGeometry, MeshBasicMaterial> | null = null;
-  const hoverMarker = new Mesh(
-    new SphereGeometry(Math.max(radius * 0.018, 0.002), 16, 16),
-    new MeshBasicMaterial({
-      color: "#a3a3a3",
-      depthTest: false,
-      opacity: 0.85,
-      toneMapped: false,
-      transparent: true,
-    }),
-  );
-  hoverMarker.renderOrder = 1;
+  const tint = new MeshBasicMaterial({
+    color: "#74baff",
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const components = new Map<string, Mesh[]>();
+  for (const mesh of selectableMeshes) {
+    const name = componentName(mesh);
+    if (!components.has(name)) components.set(name, []);
+    components.get(name)!.push(mesh);
+  }
+  const hover = new Group();
+  scene.add(hover);
 
-  function clearSelection() {
-    clearHover();
-    if (selectionMarker == null) {
-      return;
+  // Keep highlights out of the exported geometry.
+  function highlight(mesh: Mesh) {
+    for (const piece of components.get(componentName(mesh))!) {
+      const overlay = new Mesh(piece.geometry, tint);
+      overlay.matrixAutoUpdate = false;
+      overlay.matrix = piece.matrixWorld;
+      hover.add(overlay);
     }
-    selectionMarker.removeFromParent();
-    selectionMarker.geometry.dispose();
-    selectionMarker.material.dispose();
-    selectionMarker = null;
+  }
+
+  const annotations = document.oai?.annotation;
+  const annotateButton = document.getElementById("annotate")!;
+  let picking = false;
+
+  function setPicking(enabled: boolean) {
+    picking = enabled;
+    clearHover();
+    annotateButton.textContent = enabled ? "Cancel" : "Annotate";
+    annotateButton.classList.toggle("btn-primary", enabled);
+  }
+
+  function cancelPicking(event: KeyboardEvent) {
+    if (picking && event.key === "Escape") setPicking(false);
+  }
+
+  // Give each canvas component a DOM target for the native comment marker.
+  const targets = new Map<Mesh, HTMLElement>();
+  function positionTargets() {
+    for (const [mesh, target] of targets) positionTarget(mesh, target);
+  }
+
+  function positionTarget(mesh: Mesh, target: HTMLElement) {
+    const center = mesh.geometry.boundingSphere?.center.clone() ?? new Vector3();
+    mesh.localToWorld(center).project(camera);
+    target.style.left = `${(center.x + 1) * 50}%`;
+    target.style.top = `${(1 - center.y) * 50}%`;
+  }
+
+  function annotate(mesh: Mesh) {
+    if (!annotations) return;
+    setPicking(false);
+    const part = componentName(mesh);
+    let target = targets.get(mesh);
+    if (!target) {
+      target = document.createElement("span");
+      target.className = "annotation-target";
+      target.setAttribute("aria-label", part);
+      container.append(target);
+      targets.set(mesh, target);
+    }
+    positionTarget(mesh, target);
+    annotations.request(target, { metadata: { Part: part } });
   }
 
   function handlePointerDown(event: PointerEvent) {
@@ -232,23 +268,27 @@ export function mountScene(
     return raycaster.intersectObjects(selectableMeshes, false)[0] ?? null;
   }
 
+  let hovered: Mesh | null = null;
   function clearHover() {
-    hoverMarker.removeFromParent();
-    renderer.domElement.style.cursor = "";
+    hovered = null;
+    hover.clear();
+    delete container.dataset.controlHover;
+    renderer.domElement.style.cursor = picking ? "crosshair" : "";
   }
 
   function handlePointerMove(event: PointerEvent) {
-    if (pointerStart != null) {
-      return;
+    if (pointerStart) return;
+    const mesh = getIntersection(event)?.object;
+    if (hovered === mesh) return;
+    clearHover();
+    if (!(mesh instanceof Mesh)) return;
+    if (!picking) {
+      if (typeof mesh.userData.onPress !== "function") return;
+      renderer.domElement.style.cursor = "pointer";
+      container.dataset.controlHover = "";
     }
-    const intersection = getIntersection(event);
-    if (intersection == null || !(intersection.object instanceof Mesh)) {
-      clearHover();
-      return;
-    }
-    hoverMarker.position.copy(intersection.point);
-    annotations.add(hoverMarker);
-    renderer.domElement.style.cursor = "pointer";
+    hovered = mesh;
+    highlight(mesh);
   }
 
   function handlePointerUp(event: PointerEvent) {
@@ -264,55 +304,38 @@ export function mountScene(
     }
     pointerStart = null;
     const intersection = getIntersection(event);
-    clearSelection();
-    if (intersection == null || !(intersection.object instanceof Mesh)) {
-      onSelect?.(null);
-      return;
+    const press = intersection?.object.userData.onPress;
+    if (picking && intersection?.object instanceof Mesh) {
+      annotate(intersection.object);
+    } else if (typeof press === "function") {
+      press();
+      if (event.pointerType === "mouse") handlePointerMove(event);
     }
-
-    selectionMarker = new Mesh(
-      new SphereGeometry(Math.max(radius * 0.025, 0.002), 20, 20),
-      new MeshBasicMaterial({
-        color: "#737373",
-        depthTest: false,
-        toneMapped: false,
-      }),
-    );
-    selectionMarker.position.copy(intersection.point);
-    selectionMarker.renderOrder = 2;
-    annotations.add(selectionMarker);
-
-    const point = model.worldToLocal(intersection.point.clone());
-    const normal = intersection.face?.normal
-      .clone()
-      .transformDirection(intersection.object.matrixWorld)
-      .transformDirection(model.matrixWorld.clone().invert());
-    onSelect?.({
-      component: intersection.object.name || "Model surface",
-      faceIndex: intersection.faceIndex ?? null,
-      normal: normal == null ? null : roundedVector(normal),
-      point: roundedVector(point),
-    });
   }
 
   function activate() {
     if (active) return;
     active = true;
+    annotateButton.hidden = !annotations;
+    annotateButton.onclick = () => setPicking(!picking);
+    document.addEventListener("keydown", cancelPicking);
     controls.connect(renderer.domElement);
     window.addEventListener("cad-theme-change", syncTheme);
     syncTheme();
     observer.observe(container);
     resize();
-    if (onSelect != null) {
-      renderer.domElement.addEventListener("pointerdown", handlePointerDown);
-      renderer.domElement.addEventListener("pointerleave", clearHover);
-      renderer.domElement.addEventListener("pointermove", handlePointerMove);
-      renderer.domElement.addEventListener("pointerup", handlePointerUp);
-    }
+    renderer.domElement.addEventListener("pointerdown", handlePointerDown);
+    renderer.domElement.addEventListener("pointerleave", clearHover);
+    renderer.domElement.addEventListener("pointermove", handlePointerMove);
+    renderer.domElement.addEventListener("pointerup", handlePointerUp);
   }
   function deactivate() {
     if (!active) return;
     active = false;
+    annotateButton.hidden = true;
+    annotateButton.onclick = null;
+    document.removeEventListener("keydown", cancelPicking);
+    setPicking(false);
     controls.disconnect();
     window.removeEventListener("cad-theme-change", syncTheme);
     observer.disconnect();
@@ -320,7 +343,8 @@ export function mountScene(
     renderer.domElement.removeEventListener("pointerleave", clearHover);
     renderer.domElement.removeEventListener("pointermove", handlePointerMove);
     renderer.domElement.removeEventListener("pointerup", handlePointerUp);
-    clearHover();
+    for (const target of targets.values()) target.remove();
+    targets.clear();
   }
 
   function updateProjection() {
@@ -331,6 +355,7 @@ export function mountScene(
     }
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    positionTargets();
   }
 
   function getCameraState(): ViewerState["camera"] {
@@ -442,10 +467,6 @@ export function mountScene(
       cancelAnimationFrame(frame);
       frame = 0;
     },
-    captureSelection() {
-      renderer.render(scene, camera);
-      return renderer.domElement.toDataURL("image/jpeg", 0.82);
-    },
     captureViews() {
       const originalBackground = scene.background;
       const originalOverlayColor = overlayMaterial.color.clone();
@@ -527,14 +548,10 @@ export function mountScene(
         state: getViewerState(),
       };
     },
-    clearSelection,
     dispose() {
       deactivate();
       cancelAnimationFrame(frame);
-      hoverMarker.removeFromParent();
-      hoverMarker.geometry.dispose();
-      hoverMarker.material.dispose();
-      clearSelection();
+      tint.dispose();
       controls.removeEventListener("end", handleOrbit);
       listeners.clear();
       // deactivate() has already disconnected all controls; inactive candidates never connect.
@@ -545,10 +562,18 @@ export function mountScene(
   };
 }
 
-function roundedVector(vector: Vector3): [number, number, number] {
-  return [vector.x, vector.y, vector.z].map((value) =>
-    Number(value.toFixed(4)),
-  ) as [number, number, number];
+function componentName(mesh: Mesh): string {
+  // Multi-material glTF parts keep their original name on the parent group.
+  const name = mesh.userData.name ?? mesh.parent?.userData.name;
+  if (typeof name !== "string") return mesh.name;
+  const label = name.replace(/(?:\.\d+)? display$/, "");
+  if (/^(Microphone (block|shell)|Acoustic felt)$/.test(label)) return "Microphone";
+  if (/^(Display housing|Waveform screen)$/.test(label)) return "Waveform display";
+  if (label === "Joystick rubber cap") return "Joystick cap";
+  if (/^(approve|codex|fast|microphone|reject|worktree) solid$/.test(label)) {
+    return label[0].toUpperCase() + label.slice(1, -6) + " keycap";
+  }
+  return label.replace(/ solid$/, "");
 }
 
 function createCadGrid(radius: number): Group {

@@ -1,4 +1,4 @@
-import type { CadSelection } from "../viewer/scene.js";
+import type { Group } from "three";
 import type { ModelFormat, PreviewImages } from "../../shared/contracts.js";
 
 export type ModelSource = {
@@ -14,14 +14,14 @@ export type RenderState = {
   units: "mm" | "in";
   grid: boolean;
   host: { theme?: string };
-  selection?: CadSelection | null;
 };
 export type RendererOptions = {
   container: HTMLElement;
-  onChange: (change: Partial<RenderState>) => void;
+  onChange: () => void;
   readWasm: () => Promise<Uint8Array>;
 };
 export type Renderer = {
+  readonly model: Group | null;
   previews(format: ModelFormat, bytes: ArrayBuffer): Promise<PreviewImages>;
   formats: string[];
   cameras: string[];
@@ -39,9 +39,7 @@ export type Renderer = {
   rotate(): void;
   exportStl(): string;
   context?(): unknown;
-  capture(): { data: string; mimeType: string };
   capturePreviews(): PreviewImages;
   clear(): void;
-  clearSelection(): void;
   dispose(): void;
 };
