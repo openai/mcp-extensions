@@ -69,6 +69,9 @@ export {
 } from "./resources.js";
 export {
   OPENAI_MESSAGE_KEY,
+  messageText,
+  OpenAIPluginMentionSchema,
+  type OpenAIPluginMention,
   OpenAIMessageParamsSchema,
   OpenAIMessageOptionsSchema,
   type OpenAIMessage,

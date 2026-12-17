@@ -1302,7 +1302,7 @@ Agents can discover and call tools that expanded MCP Apps register through [`doc
 
 ### Capability Advertisement
 
-The host advertises extended messaging through `hostCapabilities.experimental["openai/message"]`.
+The host advertises extended messaging through `hostCapabilities.experimental["openai/message"]`. An empty object supports basic messaging. Check for `mentions.plugin` before requesting [plugin mentions](#plugin-mentions-in-drafts).
 
 MCP App `initialize` result:
 
@@ -1315,7 +1315,7 @@ MCP App `initialize` result:
     "hostInfo": { "name": "example-host", "version": "1.0.0" },
     "hostCapabilities": {
       "experimental": {
-        "openai/message": {}
+        "openai/message": { "mentions": { "plugin": {} } }
       },
       "message": {
         "text": {}
@@ -1382,7 +1382,24 @@ Request sending a message to a new conversation:
 }
 ```
 
-Request opening a new editable draft:
+### Plugin mentions in drafts
+
+With `send: false`, an app can insert plugin chips anywhere in an untitled text block. Set `_meta["openai/mentions"]` on that block to a nonempty array of references.
+
+```ts
+interface PluginMention {
+  type: "plugin";
+  offset: number;
+  pluginId?: string;
+}
+```
+
+- Each offset points to a single `@` in the original block, counted from zero in UTF-16 code units. Offsets must be unique within the block. All other text stays literal.
+- Omit `pluginId` to mention the calling app’s owning plugin. To mention another plugin, supply its remote plugin ID.
+- The host resolves each reference to one installed, enabled plugin available in the destination account. It uses that plugin’s name, icon and identity for the chip. The host rechecks that same identity on restore and submission.
+- Reject the entire request before changing the draft if any reference is invalid or unavailable. This includes unknown fields, blank or null IDs, and offsets that do not point to `@`.
+
+A sidebar app can open a new draft with its own chip after “Build with”.
 
 ```json
 {
@@ -1394,7 +1411,10 @@ Request opening a new editable draft:
     "content": [
       {
         "type": "text",
-        "text": "Help me design a bracket."
+        "text": "Build with @ for my bakery.",
+        "_meta": {
+          "openai/mentions": [{ "type": "plugin", "offset": 11 }]
+        }
       }
     ],
     "_meta": {
@@ -1404,6 +1424,21 @@ Request opening a new editable draft:
       }
     }
   }
+}
+```
+
+In TypeScript, `messageText` calculates offsets. Pass strings for literal text and objects for mentions.
+
+```ts
+import { OpenAIExtensions, messageText } from "@openai/mcp-extensions/app";
+
+async function openDraft({ message }: OpenAIExtensions) {
+  if (!message?.supportsPluginMentions) return;
+  await message.send({
+    role: "user",
+    content: [messageText("Build with ", { type: "plugin" }, " for my bakery.")],
+    _meta: { "openai/message": { target: "new", send: false } },
+  });
 }
 ```
 

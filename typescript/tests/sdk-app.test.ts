@@ -8,6 +8,8 @@ import { z } from "zod";
 import {
   OpenAIExtensions,
   OpenAIMessageOptionsSchema,
+  OpenAIMessageParamsSchema,
+  messageText,
 } from "../src/app/index.js";
 
 const features = Object.fromEntries(
@@ -275,6 +277,74 @@ test("resource subscriptions deliver updates only to current listeners", async (
 test("message option schemas remain composable", () => {
   const target = OpenAIMessageOptionsSchema.pick({ target: true });
   assert.deepEqual(target.parse({ target: "new" }), { target: "new" });
+});
+
+test("draft plugin mentions use block-local UTF-16 offsets", async (t) => {
+  const h = await host(t, {
+    "openai/message": { mentions: { plugin: {} } },
+  });
+  const message = h.extensions.message!;
+  assert.equal(message.supportsPluginMentions, true);
+  h.reply({ isError: false });
+  await message.send({
+    role: "user",
+    content: [
+      messageText(
+        "👋 @ ",
+        { type: "plugin" },
+        { type: "plugin", pluginId: "plugins_123" },
+      ),
+      messageText({ type: "plugin" }),
+    ],
+    _meta: { "openai/message": { target: "new", send: false } },
+  });
+  assert.deepEqual(h.requests.at(-1)?.params?.content, [
+    {
+      type: "text",
+      text: "👋 @ @@",
+      _meta: {
+        "openai/mentions": [
+          { type: "plugin", offset: 5 },
+          { type: "plugin", offset: 6, pluginId: "plugins_123" },
+        ],
+      },
+    },
+    {
+      type: "text",
+      text: "@",
+      _meta: { "openai/mentions": [{ type: "plugin", offset: 0 }] },
+    },
+  ]);
+});
+
+test("plugin mentions require host support and valid draft references", async (t) => {
+  const h = await host(t);
+  const params = {
+    role: "user" as const,
+    content: [messageText({ type: "plugin" })],
+    _meta: { "openai/message": { send: false } },
+  };
+  assert.throws(() => h.extensions.message!.send(params), /does not support/);
+  assert.equal(
+    OpenAIMessageParamsSchema.safeParse({ ...params, _meta: {} }).success,
+    false,
+  );
+  const self = { type: "plugin", offset: 0 };
+  for (const mentions of [
+    [self, self],
+    [{ ...self, offset: 1 }],
+    [{ ...self, pluginId: null }],
+    [{ ...self, pluginId: " " }],
+    [{ ...self, pluginName: "other" }],
+  ]) {
+    const content = [
+      { type: "text", text: "@!", _meta: { "openai/mentions": mentions } },
+    ];
+    assert.equal(
+      OpenAIMessageParamsSchema.safeParse({ ...params, content }).success,
+      false,
+    );
+  }
 });
 
 test("messages, model context, and file opening serialize their extension payloads", async (t) => {
